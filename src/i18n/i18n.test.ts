@@ -32,7 +32,7 @@ describe('message catalogues', () => {
       'exercise.jumpingjack',
       'exercise.lsit',
       'exercise.frontlever',
-      'exercise.planche',
+      'exercise.tuckplanche',
       'home.holdsTitle', 'tab.help', 'session.pause', 'settings.seconds', 'settings.version'])
     const identical = Object.keys(en).filter(
       (k) => en[k as keyof typeof en] === fr[k as keyof typeof fr] && !sameInBoth.has(k),

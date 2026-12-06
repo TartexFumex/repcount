@@ -5,9 +5,9 @@
  * Side-view holds use the side of the body that faces the camera.
  */
 import type { FramingCheck } from '../exercises/types'
-import { midpoint } from '../geometry'
 import { bestSide, isVisible, missingParts, SIDES, type Landmark, type SideIndices } from '../landmarks'
-import { isHorizontal, isStraight, isVertical, TOLERANCE as T } from './criteria'
+import { angleAt, distance, midpoint } from '../geometry'
+import { isHorizontal, isStraight, isVertical, PLANCHE_STAGE, TOLERANCE as T, TOLERANCE_FACTOR } from './criteria'
 import type { Criterion, CriterionKey, HoldCheck, HoldExercise, HoldId } from './types'
 
 type Part = keyof SideIndices
@@ -96,6 +96,46 @@ export const planche: HoldExercise = {
   },
 }
 
+const PLANCHE_PARTS: Part[] = ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle']
+
+/**
+ * Tuck stages of the planche progression: hands on the floor, straight
+ * arms, back held horizontally and feet off the floor, knees bent.
+ * - tuck: knees pulled to the chest (any hip angle is accepted, so a harder
+ *   advanced tuck also counts);
+ * - advanced tuck: flat back and hips opened, thighs at least about
+ *   perpendicular to the back.
+ */
+function tuckPlanche(id: HoldId, advanced: boolean): HoldExercise {
+  return {
+    id,
+    view: 'side',
+    checkFraming: sideFraming(PLANCHE_PARTS),
+    evaluate(landmarks, aspect, s) {
+      const p = sidePoints(landmarks, PLANCHE_PARTS)
+      if (!p) return null
+      const armLength = distance(p.shoulder, p.elbow, aspect) + distance(p.elbow, p.wrist, aspect)
+      const entries: Array<[CriterionKey, boolean]> = [
+        ['torsoHorizontal', isHorizontal(p.shoulder, p.hip, aspect, advanced ? T.advTuckTorso : T.tuckTorso, s)],
+      ]
+      if (advanced) {
+        const minHip = PLANCHE_STAGE.hipsOpenMin - PLANCHE_STAGE.hipsOpenMargin * TOLERANCE_FACTOR[s]
+        entries.push(['hipsOpen', angleAt(p.shoulder, p.hip, p.knee, aspect) >= minHip])
+      }
+      entries.push(
+        ['kneesBent', angleAt(p.hip, p.knee, p.ankle, aspect) <= PLANCHE_STAGE.kneesBentMax],
+        ['feetUp', p.wrist.y - p.ankle.y >= PLANCHE_STAGE.feetUpRatio * armLength],
+        ['armsStraight', isStraight(p.shoulder, p.elbow, p.wrist, aspect, T.straightArm, s)],
+        ['handsBelow', p.wrist.y > p.shoulder.y],
+      )
+      return check(entries)
+    },
+  }
+}
+
+export const tuckplanche = tuckPlanche('tuckplanche', false)
+export const advtuckplanche = tuckPlanche('advtuckplanche', true)
+
 /** Handstand: upside down, straight vertical body, arms straight. */
 export const handstand: HoldExercise = {
   id: 'handstand',
@@ -158,10 +198,26 @@ export const humanflag: HoldExercise = {
   },
 }
 
-export const HOLDS: Record<HoldId, HoldExercise> = { lsit, frontlever, planche, handstand, humanflag }
+export const HOLDS: Record<HoldId, HoldExercise> = {
+  lsit,
+  frontlever,
+  handstand,
+  humanflag,
+  tuckplanche,
+  advtuckplanche,
+  planche,
+}
 
-/** Display order, from the most accessible to the hardest. */
-export const HOLD_IDS: readonly HoldId[] = ['lsit', 'handstand', 'frontlever', 'humanflag', 'planche']
+/** Display order: the planche progression stays together, easiest stage first. */
+export const HOLD_IDS: readonly HoldId[] = [
+  'lsit',
+  'handstand',
+  'frontlever',
+  'humanflag',
+  'tuckplanche',
+  'advtuckplanche',
+  'planche',
+]
 
 export function isHoldId(value: unknown): value is HoldId {
   // Object.hasOwn, not `in`: inherited names like "toString" are not holds.

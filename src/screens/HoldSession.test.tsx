@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../lib/db'
 import type { Landmark } from '../lib/landmarks'
 import type { PoseDetector } from '../lib/pose'
-import { humanFlagPose, lsitPose } from '../test/poses'
+import { humanFlagPose, lsitPose, plancheStagePose } from '../test/poses'
 import { renderWithProviders } from '../test/render'
 import { HoldSession } from './HoldSession'
 
@@ -222,5 +222,37 @@ describe('HoldSession', () => {
     await screen.findByText('No one detected yet')
     await userEvent.click(screen.getByRole('button', { name: /camera/i }))
     expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2)
+  })
+
+  it('times an advanced tuck planche and saves it under its own stage', async () => {
+    renderWithProviders(
+      <HoldSession
+        hold="advtuckplanche"
+        onExit={() => {}}
+        loadDetector={async () => staticDetector(plancheStagePose({ hipAngle: 95, kneeAngle: 90, torsoTilt: 0 }))}
+      />,
+      { settings: { ...quiet, countdown: 0 } },
+    )
+    expect(await screen.findByText('Planche advanced tuck')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: /Je suis en place/ }))
+    const list = await screen.findByRole('list', { name: 'En position' })
+    await waitFor(() => expect(within(list).getByText('Hanches ouvertes (cuisses loin de la poitrine)')).toHaveClass('ok'))
+    await waitFor(() => expect(Number(screen.getByTestId('hold-time').textContent)).toBeGreaterThanOrEqual(1.1), {
+      timeout: 4000,
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Terminer la série' }))
+    await waitFor(async () => expect((await db.sets.toArray())[0]?.exercise).toBe('advtuckplanche'))
+  }, 10_000)
+
+  it('shows which criterion is missing for a tuck held as an advanced tuck', async () => {
+    renderWithProviders(
+      <HoldSession hold="advtuckplanche" onExit={() => {}} loadDetector={async () => staticDetector(plancheStagePose())} />,
+      { settings: { ...quiet, countdown: 0 }, lang: 'en' },
+    )
+    await userEvent.click(await screen.findByRole('button', { name: /in position/ }))
+    const list = await screen.findByRole('list', { name: 'In position' })
+    await waitFor(() => expect(within(list).getByText('Hips open (thighs away from the chest)')).toHaveClass('warn'))
+    expect(within(list).getByText('Knees tucked')).toHaveClass('ok')
+    expect(screen.getByTestId('hold-status')).toHaveTextContent('Get into position')
   })
 })

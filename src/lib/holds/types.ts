@@ -10,7 +10,15 @@
 import type { CameraView, FramingCheck, Strictness } from '../exercises/types'
 import type { Landmark } from '../landmarks'
 
-export type HoldId = 'lsit' | 'frontlever' | 'planche' | 'handstand' | 'humanflag'
+export type HoldId =
+  | 'lsit'
+  | 'frontlever'
+  | 'handstand'
+  | 'humanflag'
+  /** Planche progression, from the easiest stage to the full planche. */
+  | 'tuckplanche'
+  | 'advtuckplanche'
+  | 'planche'
 
 /** Body checks a hold can require; each one has a label in the i18n files. */
 export type CriterionKey =
@@ -25,6 +33,10 @@ export type CriterionKey =
   | 'handsBelow'
   | 'upsideDown'
   | 'armsStacked'
+  | 'torsoHorizontal'
+  | 'kneesBent'
+  | 'hipsOpen'
+  | 'feetUp'
 
 export interface Criterion {
   key: CriterionKey

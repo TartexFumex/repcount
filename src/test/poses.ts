@@ -349,3 +349,34 @@ export function humanFlagPose(o: FlagOptions = {}): Landmark[] {
   hide(pose, o.hide)
   return pose
 }
+
+export interface PlancheStageOptions extends PoseOptions {
+  /** Hip angle shoulder-hip-knee, degrees (45 = tuck, 90 = advanced tuck, 180 = straight). */
+  hipAngle?: number
+  /** Knee angle hip-knee-ankle, degrees (180 = straight legs). */
+  kneeAngle?: number
+  /** Back tilt from the horizontal, degrees (negative = hips higher than shoulders). */
+  torsoTilt?: number
+  /** Elbow bend, degrees. */
+  elbowBend?: number
+  /** Puts the feet on the floor (a crouch, not a planche). */
+  feetDown?: boolean
+}
+
+/**
+ * Side view of a planche stage. Default: a clean tuck planche. Hands are on
+ * the floor at the left; the body points to the right.
+ */
+export function plancheStagePose(o: PlancheStageOptions = {}): Landmark[] {
+  const { hipAngle = 45, kneeAngle = 45, torsoTilt = -10, elbowBend = 0, feetDown = false } = o
+  const shoulder = { x: 0.45, y: 0.45 }
+  const elbow = add(shoulder, dir(80), 0.15)
+  const wrist = add(elbow, dir(80 + elbowBend), 0.15)
+  const hip = add(shoulder, dir(torsoTilt), 0.28)
+  // Thigh: rotated from the hip -> shoulder direction by the hip angle, downwards.
+  const thighDir = 180 + torsoTilt - hipAngle
+  const knee = add(hip, dir(thighDir), 0.2)
+  // Shin: rotated from the knee -> hip direction by the knee angle, backwards.
+  const ankle = feetDown ? { x: knee.x + 0.1, y: wrist.y } : add(knee, dir(thighDir + 180 + kneeAngle), 0.2)
+  return sidePose({ shoulder, elbow, wrist, hip, knee, ankle }, o)
+}

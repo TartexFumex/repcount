@@ -24,6 +24,24 @@ export const TOLERANCE = {
   vertical: 15,
   /** Torso counts as upright (L-sit) if at most this far from vertical. */
   torsoUpright: 25,
+  /** Back (shoulder -> hip) counts as horizontal in a tuck planche if tilted by at most this. */
+  tuckTorso: 30,
+  /** Same for the advanced tuck planche, whose back must be flatter. */
+  advTuckTorso: 20,
+} as const
+
+/**
+ * Planche stage boundaries, in degrees. They describe WHICH stage is held,
+ * so they do not depend on the strictness, except HIPS_OPEN_MARGIN.
+ */
+export const PLANCHE_STAGE = {
+  /** Knees count as bent (tuck stages) below this knee angle. */
+  kneesBentMax: 135,
+  /** Advanced tuck: hip angle (shoulder-hip-knee) of at least 90° minus margin × strictness factor. */
+  hipsOpenMin: 90,
+  hipsOpenMargin: 15,
+  /** Feet are off the floor when the ankle is higher than the wrist by this fraction of the arm length. */
+  feetUpRatio: 0.15,
 } as const
 
 /**

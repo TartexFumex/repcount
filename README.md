@@ -52,12 +52,16 @@ clock runs only while all of them are met, and the list is shown live so you kno
 | Handstand   | Side view, 2–3 m  | Upside down, body vertical and straight, arms straight                          |
 | Front lever | Side view, 2–3 m  | Body horizontal and straight, arms straight, hands above shoulders (bar)        |
 | Human flag  | Front view, 3–4 m | Body horizontal and straight, both arms straight, one hand above / one below    |
-| Planche     | Side view, 2–3 m  | Body horizontal and straight (a push-up plank slopes and is rejected), arms straight, hands below |
+| Tuck planche | Side view, ~2 m  | Back horizontal (±30°), knees tucked, feet off the floor, arms straight, hands below |
+| Advanced tuck planche | Side view, ~2 m | Flat back (±20°), hips open (thighs at least ~90° from the back), knees bent, feet off the floor, arms straight |
+| Full planche | Side view, 2–3 m | Body horizontal and straight (a push-up plank slopes and is rejected), arms straight, hands below |
 
 The `HoldTimer` (`src/lib/holdTimer.ts`) starts a hold after 0.5 s in position (so passing through the position does
 not count), backdates it to the first frame, tolerates detection losses up to 0.4 s and discards holds under 1 s.
 A set stores the number of holds and the best one; the target hold time (30 s by default) is a setting.
 Angle tolerances scale with the same easy / normal / strict setting.
+The three planche stages are separate activities, so each one keeps its own history and record; holding a harder
+advanced tuck while "tuck" is selected still counts.
 
 ## Tech stack
 
@@ -85,7 +89,7 @@ first visit (about 21 MB). The heavier "full" model is only downloaded if select
 src/
   lib/                 Pure logic, no React (fully unit-tested)
     exercises/         Push-up, sit-up, pull-up and jumping jack definitions
-    holds/             Street workout holds: criteria and the five hold definitions
+    holds/             Street workout holds: criteria and the hold definitions (incl. planche stages)
     holdTimer.ts       Times a hold from a per-frame "in position" flag
     holdEngine.ts      Hold definition + timer, called on every frame
     activities.ts      Exercises and holds together (ids, time formatting)

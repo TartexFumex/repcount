@@ -92,7 +92,7 @@ describe('aggregations', () => {
   it('finds the best set of each exercise', () => {
     expect(records(sets)).toMatchObject({ pushup: 99, situp: 25, pullup: 6, jumpingjack: 0, frontlever: 0 })
     expect(Object.values(records([])).every((v) => v === 0)).toBe(true)
-    expect(Object.keys(records([]))).toHaveLength(9)
+    expect(Object.keys(records([]))).toHaveLength(11)
   })
 })
 
@@ -119,6 +119,15 @@ describe('holds', () => {
 
   it('records the longest hold', () => {
     expect(records(sets)).toMatchObject({ lsit: 25_000, planche: 4_000, pushup: 20 })
+  })
+
+  it('each planche stage keeps its own record', () => {
+    const stages = [
+      set({ exercise: 'tuckplanche', holdMs: 20_000, avgDepth: null }),
+      set({ exercise: 'advtuckplanche', holdMs: 8_000, avgDepth: null }),
+      set({ exercise: 'planche', holdMs: 2_000, avgDepth: null }),
+    ]
+    expect(records(stages)).toMatchObject({ tuckplanche: 20_000, advtuckplanche: 8_000, planche: 2_000 })
   })
 
   it('a hold set without holdMs counts as 0', () => {
