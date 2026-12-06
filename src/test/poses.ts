@@ -1,0 +1,178 @@
+/**
+ * Synthetic pose generators for tests.
+ *
+ * They build the 33 MediaPipe landmarks of a person in a known position
+ * (e.g. a push-up with the elbow at exactly 95°), so the exercise logic can
+ * be tested precisely without any camera or neural network.
+ *
+ * Coordinates are built in a square space then divided by the aspect ratio
+ * on x, exactly like a real normalized frame of width/height = `aspect`.
+ */
+import type { Point } from '../lib/geometry'
+import { LM, SIDES, type Landmark, type Side } from '../lib/landmarks'
+
+const DEG = Math.PI / 180
+
+/** Rotates a vector by `deg` degrees. */
+function rotate(v: Point, deg: number): Point {
+  const c = Math.cos(deg * DEG)
+  const s = Math.sin(deg * DEG)
+  return { x: v.x * c - v.y * s, y: v.x * s + v.y * c }
+}
+
+const add = (a: Point, b: Point, k = 1): Point => ({ x: a.x + b.x * k, y: a.y + b.y * k })
+
+/** 33 landmarks far outside the frame with zero visibility. */
+function emptyPose(): Landmark[] {
+  return Array.from({ length: 33 }, () => ({ x: -1, y: -1, z: 0, visibility: 0 }))
+}
+
+/** Converts square-space points into normalized landmarks. */
+function put(pose: Landmark[], index: number, p: Point, aspect: number, visibility: number) {
+  pose[index] = { x: p.x / aspect, y: p.y, z: 0, visibility }
+}
+
+export interface PoseOptions {
+  /** Frame width / height. */
+  aspect?: number
+  /** Side of the body facing the camera. */
+  side?: Side
+  /** Visibility of the side facing the camera. */
+  visibility?: number
+  /** Landmarks to hide (visibility 0). */
+  hide?: number[]
+}
+
+/** Copies the visible side onto the hidden side with a low visibility. */
+function addHiddenSide(pose: Landmark[], side: Side) {
+  const other: Side = side === 'left' ? 'right' : 'left'
+  for (const part of Object.keys(SIDES[side]) as (keyof (typeof SIDES)['left'])[]) {
+    const src = pose[SIDES[side][part]]
+    pose[SIDES[other][part]] = { ...src, x: src.x + 0.01, visibility: 0.2 }
+  }
+}
+
+function hide(pose: Landmark[], indices: number[] = []) {
+  for (const i of indices) pose[i] = { ...pose[i], visibility: 0 }
+}
+
+/**
+ * Side view of a push-up.
+ * @param elbowAngle shoulder-elbow-wrist angle in degrees (180 = arms straight)
+ * @param bodyLine shoulder-hip-ankle angle in degrees (180 = straight body)
+ */
+export function pushupPose(elbowAngle: number, bodyLine = 175, opts: PoseOptions = {}): Landmark[] {
+  const { aspect = 16 / 9, side = 'left', visibility = 0.95 } = opts
+  const s = SIDES[side]
+  const pose = emptyPose()
+  // The forearm stays vertical (hand on the floor); the upper arm rotates
+  // around the elbow so that the angle at the elbow equals elbowAngle.
+  const wrist = { x: 0.5, y: 0.8 }
+  const elbow = add(wrist, { x: 0, y: -1 }, 0.17)
+  const realShoulder = add(elbow, rotate({ x: 0, y: 1 }, elbowAngle), 0.17)
+  const hip = add(realShoulder, { x: 1, y: 0 }, 0.35)
+  const ankle = add(hip, { x: -Math.cos(bodyLine * DEG), y: Math.sin(bodyLine * DEG) }, 0.45)
+  const knee = { x: (hip.x + ankle.x) / 2, y: (hip.y + ankle.y) / 2 }
+  put(pose, s.shoulder, realShoulder, aspect, visibility)
+  put(pose, s.elbow, elbow, aspect, visibility)
+  put(pose, s.wrist, wrist, aspect, visibility)
+  put(pose, s.hip, hip, aspect, visibility)
+  put(pose, s.knee, knee, aspect, visibility)
+  put(pose, s.ankle, ankle, aspect, visibility)
+  put(pose, LM.nose, add(realShoulder, { x: -0.06, y: -0.02 }), aspect, visibility)
+  addHiddenSide(pose, side)
+  hide(pose, opts.hide)
+  return pose
+}
+
+/**
+ * Side view of a sit-up.
+ * @param hipAngle shoulder-hip-knee angle in degrees (~140 lying, ~55 sitting)
+ */
+export function situpPose(hipAngle: number, opts: PoseOptions = {}): Landmark[] {
+  const { aspect = 16 / 9, side = 'left', visibility = 0.95 } = opts
+  const s = SIDES[side]
+  const pose = emptyPose()
+  const hip = { x: 0.45, y: 0.75 }
+  const thigh = { x: Math.cos(45 * DEG), y: -Math.sin(45 * DEG) } // knees up at 45°
+  const knee = add(hip, thigh, 0.2)
+  const ankle = add(knee, { x: 0.6, y: 0.8 }, 0.2)
+  const torso = rotate(thigh, -hipAngle) // rotate towards the head side
+  const shoulder = add(hip, torso, 0.3)
+  put(pose, s.hip, hip, aspect, visibility)
+  put(pose, s.knee, knee, aspect, visibility)
+  put(pose, s.ankle, ankle, aspect, visibility)
+  put(pose, s.shoulder, shoulder, aspect, visibility)
+  put(pose, s.elbow, add(shoulder, torso, 0.08), aspect, visibility)
+  put(pose, s.wrist, add(shoulder, torso, 0.12), aspect, visibility)
+  put(pose, LM.nose, add(shoulder, torso, 0.1), aspect, visibility)
+  addHiddenSide(pose, side)
+  hide(pose, opts.hide)
+  return pose
+}
+
+/**
+ * Front view of a pull-up. Hands are fixed on the bar (y = 0.2).
+ * @param elbowAngle elbow angle of both arms (180 = hanging)
+ * @param headOffset distance from the shoulders line up to the nose
+ */
+export function pullupPose(elbowAngle: number, opts: PoseOptions & { headOffset?: number } = {}): Landmark[] {
+  const { aspect = 16 / 9, visibility = 0.95, headOffset = 0.1 } = opts
+  const pose = emptyPose()
+  const L = 0.13
+  const build = (side: Side, wristX: number, inward: number) => {
+    const wrist = { x: wristX, y: 0.2 }
+    const elbow = add(wrist, { x: 0, y: 1 }, L) // forearm hangs straight down
+    const dir = rotate({ x: 0, y: -1 }, inward * elbowAngle) // elbow -> shoulder
+    const shoulder = add(elbow, dir, L)
+    put(pose, SIDES[side].wrist, wrist, aspect, visibility)
+    put(pose, SIDES[side].elbow, elbow, aspect, visibility)
+    put(pose, SIDES[side].shoulder, shoulder, aspect, visibility)
+    put(pose, SIDES[side].hip, add(shoulder, { x: 0, y: 1 }, 0.3), aspect, visibility)
+    return shoulder
+  }
+  // The person faces the camera: their left arm is on the right of the image.
+  const left = build('left', 0.7, -1)
+  const right = build('right', 0.3, 1)
+  const middle = { x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 }
+  put(pose, LM.nose, add(middle, { x: 0, y: -1 }, headOffset), aspect, visibility)
+  hide(pose, opts.hide)
+  return pose
+}
+
+/** Deterministic pseudo-random generator (Park-Miller), for reproducible noise. */
+export function seededRandom(seed: number): () => number {
+  let state = seed % 2147483647
+  if (state <= 0) state += 2147483646
+  return () => {
+    state = (state * 16807) % 2147483647
+    return (state - 1) / 2147483646
+  }
+}
+
+/** Adds Gaussian-like jitter to every landmark (simulates detection noise). */
+export function jitter(pose: Landmark[], amount: number, random: () => number): Landmark[] {
+  const noise = () => (random() + random() + random() - 1.5) * amount
+  return pose.map((lm) => ({ ...lm, x: lm.x + noise(), y: lm.y + noise() }))
+}
+
+/**
+ * Samples a smooth movement between `high` and `low` (cosine profile),
+ * `reps` times, at `fps` frames per second. Returns [timeMs, value] pairs.
+ */
+export function cycle(
+  reps: number,
+  { high, low, periodMs = 2000, fps = 30, lows }: { high: number; low: number; periodMs?: number; fps?: number; lows?: number[] },
+): Array<[number, number]> {
+  const frames: Array<[number, number]> = []
+  const dt = 1000 / fps
+  const total = reps * periodMs
+  for (let t = 0; t <= total + periodMs / 2; t += dt) {
+    const i = Math.min(reps - 1, Math.floor(t / periodMs))
+    const bottom = lows?.[i] ?? low
+    const phase = t >= total ? 0 : (t % periodMs) / periodMs
+    const value = bottom + (high - bottom) * (0.5 + 0.5 * Math.cos(phase * 2 * Math.PI))
+    frames.push([t, value])
+  }
+  return frames
+}

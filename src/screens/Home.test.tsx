@@ -1,0 +1,57 @@
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { db } from '../lib/db'
+import { renderWithProviders } from '../test/render'
+import { Home } from './Home'
+
+const NOW = new Date(2026, 11, 6, 12, 0).getTime()
+const day = (d: number, h = 9) => new Date(2026, 11, d, h).getTime()
+
+beforeEach(async () => {
+  await db.sets.clear()
+})
+
+describe('Home', () => {
+  it('lists the three exercises with zero reps on a fresh install', async () => {
+    renderWithProviders(<Home offlineReady={false} onNavigate={() => {}} now={NOW} />)
+    expect(screen.getByRole('heading', { name: "Aujourd'hui" })).toBeInTheDocument()
+    for (const name of ['Pompes', 'Abdos', 'Tractions']) expect(screen.getByText(name)).toBeInTheDocument()
+    expect(screen.getAllByText('Pas encore fait')).toHaveLength(3)
+    expect(screen.getByText('Préparation du mode hors ligne…')).toBeInTheDocument()
+  })
+
+  it("shows today's totals and the last workout", async () => {
+    await db.sets.bulkAdd([
+      { sessionId: 'a', exercise: 'pushup', date: day(6), reps: 20, rejected: 0, durationMs: 1, avgDepth: 80 },
+      { sessionId: 'a', exercise: 'pushup', date: day(6), reps: 20, rejected: 0, durationMs: 1, avgDepth: 80 },
+      { sessionId: 'b', exercise: 'pullup', date: day(5), reps: 6, rejected: 0, durationMs: 1, avgDepth: 60 },
+    ])
+    renderWithProviders(<Home offlineReady onNavigate={() => {}} now={NOW} />)
+    expect(await screen.findByText("Dernière : 2 × 20, aujourd'hui")).toBeInTheDocument()
+    expect(screen.getByTestId('today-pushup')).toHaveTextContent('40')
+    expect(screen.getByTestId('today-pullup')).toHaveTextContent('0')
+    expect(screen.getByText('Dernière : 1 × 6, hier')).toBeInTheDocument()
+    expect(screen.getByText('Prêt hors ligne')).toBeInTheDocument()
+  })
+
+  it('starts a workout when an exercise is tapped', async () => {
+    const onNavigate = vi.fn()
+    renderWithProviders(<Home offlineReady onNavigate={onNavigate} now={NOW} />, { lang: 'en' })
+    await userEvent.click(screen.getByRole('button', { name: 'Start Pull-ups' }))
+    expect(onNavigate).toHaveBeenCalledWith({ name: 'session', exercise: 'pullup' })
+  })
+
+  it('invites first-time users to read the guide, once', async () => {
+    const onNavigate = vi.fn()
+    renderWithProviders(<Home offlineReady onNavigate={onNavigate} now={NOW} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Ouvrir le guide' }))
+    expect(onNavigate).toHaveBeenCalledWith({ name: 'guide' })
+    expect(screen.queryByRole('button', { name: 'Ouvrir le guide' })).not.toBeInTheDocument()
+  })
+
+  it('hides the guide invitation once seen', () => {
+    renderWithProviders(<Home offlineReady onNavigate={() => {}} now={NOW} />, { settings: { guideSeen: true } })
+    expect(screen.queryByText(/Première fois/)).not.toBeInTheDocument()
+  })
+})
