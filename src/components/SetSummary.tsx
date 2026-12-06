@@ -1,6 +1,6 @@
 /** End-of-set summary: reps, duration, pace, depth and rejected attempts. */
 import { useI18n } from '../i18n'
-import { EXERCISES, type ExerciseId } from '../lib/exercises'
+import { displayAngle, EXERCISES, type ExerciseId } from '../lib/exercises'
 import { formatDuration, type SetStats } from '../lib/setStats'
 
 interface Props {
@@ -18,7 +18,12 @@ export function SetSummary({ exercise, setNumber, stats, target, restSeconds, on
   const { t, num } = useI18n()
   const signal = EXERCISES[exercise].signalLabel
   // One entry per shallow attempt (with its depth), then one per other reason.
-  const details = stats.rejectedDepths.map((deg) => t('summary.reason.depth', { deg: `${deg}°` }))
+  const details =
+    exercise === 'jumpingjack'
+      ? stats.rejectedDepths.length
+        ? [`${t('summary.reason.jumpingjack')} × ${stats.rejectedDepths.length}`]
+        : []
+      : stats.rejectedDepths.map((deg) => t('summary.reason.depth', { deg: `${deg}°` }))
   if (stats.rejectedByReason.form) details.push(`${t('summary.reason.form')} × ${stats.rejectedByReason.form}`)
   if (stats.rejectedByReason.tooFast) details.push(`${t('summary.reason.tooFast')} × ${stats.rejectedByReason.tooFast}`)
 
@@ -43,8 +48,8 @@ export function SetSummary({ exercise, setNumber, stats, target, restSeconds, on
           <dd>{Number.isFinite(stats.avgRepMs) ? `${num(stats.avgRepMs / 1000)} s` : '–'}</dd>
         </div>
         <div>
-          <dt>{t(signal === 'elbow' ? 'summary.depth.elbow' : 'summary.depth.hip')}</dt>
-          <dd>{Number.isFinite(stats.avgDepth) ? `${Math.round(stats.avgDepth)}°` : '–'}</dd>
+          <dt>{t(`summary.depth.${signal}`)}</dt>
+          <dd>{Number.isFinite(stats.avgDepth) ? `${Math.round(displayAngle(exercise, stats.avgDepth))}°` : '–'}</dd>
         </div>
         <div>
           <dt>{t('summary.rejected')}</dt>

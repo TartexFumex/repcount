@@ -186,3 +186,10 @@ button, input, select { font: inherit; color: inherit; }
   .spinner { animation-duration: 3s; }
   .toggle::after, .progress i { transition: none; }
 }
+
+/* ---- Install invitation -------------------------------------------------- */
+.install { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; background: var(--surface); border-radius: var(--radius); padding: 14px; border: 1px solid color-mix(in srgb, var(--mint) 40%, transparent); }
+.install-icon { width: 48px; height: 48px; border-radius: 13px; background: #17261f; color: var(--mint); display: grid; place-items: center; }
+.install h2 { font-size: 17px; margin-bottom: 4px; }
+.install p { margin-bottom: 8px; color: var(--muted); font-size: 14px; }
+.install-actions { display: flex; gap: 8px; flex-wrap: wrap; }

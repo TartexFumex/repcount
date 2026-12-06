@@ -2,6 +2,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { ExerciseIcon } from '../components/Icons'
+import { InstallBanner } from '../components/InstallBanner'
+import { useInstallPrompt } from '../hooks/useInstallPrompt'
 import { useSettings } from '../hooks/useSettings'
 import { useI18n } from '../i18n'
 import { listSets } from '../lib/db'
@@ -23,6 +25,7 @@ export function Home({ offlineReady, onNavigate, now: fixedNow }: Props) {
   const { settings, update } = useSettings()
   const sets = useLiveQuery(listSets, [], [])
   const totals = todayTotals(sets, now)
+  const installPrompt = useInstallPrompt(now)
 
   const lastLabel = (exercise: ExerciseId) => {
     const last = lastWorkout(sets, exercise)
@@ -42,6 +45,8 @@ export function Home({ offlineReady, onNavigate, now: fixedNow }: Props) {
           {offlineReady ? t('home.offlineReady') : t('home.offlinePending')}
         </span>
       </header>
+
+      <InstallBanner {...installPrompt} />
 
       {!settings.guideSeen && (
         <div className="notice">

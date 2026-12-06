@@ -8,7 +8,7 @@
 import type { CounterThresholds } from '../repCounter'
 import type { BodyPart, Landmark } from '../landmarks'
 
-export type ExerciseId = 'pushup' | 'situp' | 'pullup'
+export type ExerciseId = 'pushup' | 'situp' | 'pullup' | 'jumpingjack'
 
 /** How demanding the counter is about range of motion and posture. */
 export type Strictness = 'easy' | 'normal' | 'strict'
@@ -40,8 +40,14 @@ export interface Exercise {
   id: ExerciseId
   /** Recommended camera placement. */
   view: CameraView
-  /** Name of the main signal, used to label it in the UI. */
-  signalLabel: 'elbow' | 'hip'
+  /** Name of the joint behind the main signal, used to label it in the UI. */
+  signalLabel: 'elbow' | 'hip' | 'shoulder'
+  /**
+   * Converts a signal value into the angle shown to the user. Defaults to the
+   * identity; jumping jacks count on 180° minus the arm elevation, but show
+   * the arm elevation itself, which is easier to understand.
+   */
+  toDisplay?: (value: number) => number
   /** State machine thresholds for a strictness level. */
   thresholds(strictness: Strictness): CounterThresholds
   /** Checks that the person is correctly framed. */

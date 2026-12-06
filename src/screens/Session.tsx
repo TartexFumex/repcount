@@ -18,7 +18,7 @@ import { useI18n } from '../i18n'
 import { averageLuminance, LOW_LIGHT_THRESHOLD } from '../lib/camera'
 import { addSet } from '../lib/db'
 import { drawSkeleton } from '../lib/draw'
-import { EXERCISES, type ExerciseId, type FramingCheck } from '../lib/exercises'
+import { displayAngle, EXERCISES, type ExerciseId, type FramingCheck } from '../lib/exercises'
 import { beep, keepScreenOn, speak, unlockAudio, vibrate } from '../lib/feedback'
 import { loadPoseDetector } from '../lib/pose'
 import type { CounterPhase, RepEvent } from '../lib/repCounter'
@@ -250,9 +250,7 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
   const loading = camera.status === 'starting' || (camera.status === 'ready' && pose.status === 'loading')
   const counting = session.phase === 'active' || session.phase === 'paused'
   const valueLabel = Number.isFinite(hud.value)
-    ? t(definition.signalLabel === 'elbow' ? 'session.signal.elbow' : 'session.signal.hip', {
-        deg: Math.round(hud.value),
-      })
+    ? t(`session.signal.${definition.signalLabel}`, { deg: Math.round(displayAngle(exercise, hud.value)) })
     : ''
   const missing = hud.framing.missing.map((p) => t(`part.${p}`)).join(', ')
 

@@ -17,7 +17,7 @@ describe('Guide', () => {
       'Confidentialité',
     ])
     expect(screen.getByText(/Android \(Chrome\)/)).toBeInTheDocument()
-    for (const name of ['Pompes', 'Abdos', 'Tractions']) expect(screen.getByText(name)).toBeInTheDocument()
+    for (const name of ['Pompes', 'Abdos', 'Tractions', 'Jumping jacks']) expect(screen.getByText(name)).toBeInTheDocument()
   })
 
   it('is available in English', () => {

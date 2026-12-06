@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../lib/db'
 import type { Landmark } from '../lib/landmarks'
 import type { PoseDetector } from '../lib/pose'
-import { pushupPose } from '../test/poses'
+import { jumpingJackPose, pushupPose } from '../test/poses'
 import { renderWithProviders } from '../test/render'
 import { Session } from './Session'
 
@@ -21,6 +21,20 @@ function pushupDetector(periodMs = 700): PoseDetector {
     detect: () => {
       const phase = ((performance.now() - start) % periodMs) / periodMs
       return pushupPose(80 + 90 * (0.5 + 0.5 * Math.cos(phase * 2 * Math.PI)))
+    },
+    close: () => {},
+  }
+}
+
+/** Fake detector: a person doing jumping jacks (arms and legs together). */
+function jumpingJackDetector(periodMs = 800): PoseDetector {
+  const start = performance.now()
+  return {
+    delegate: 'GPU',
+    detect: () => {
+      const phase = ((performance.now() - start) % periodMs) / periodMs
+      const up = 0.5 - 0.5 * Math.cos(phase * 2 * Math.PI) // 0 = arms down, 1 = arms up
+      return jumpingJackPose(15 + 145 * up, 1 + 1.5 * up, { aspect: 16 / 9 })
     },
     close: () => {},
   }
@@ -80,6 +94,21 @@ describe('Session', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Terminer la séance' }))
     expect(onExit).toHaveBeenCalled()
+  }, 15_000)
+
+  it('counts jumping jacks end to end', async () => {
+    renderWithProviders(
+      <Session exercise="jumpingjack" onExit={() => {}} loadDetector={async () => jumpingJackDetector()} />,
+      { settings: { ...quiet, countdown: 0 }, lang: 'en' },
+    )
+    expect(await screen.findByText(/about 3 m in front of you/)).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: /in position/ }))
+    await waitFor(() => expect(Number(screen.getByTestId('rep-count').textContent)).toBeGreaterThanOrEqual(3), {
+      timeout: 6000,
+    })
+    expect(screen.getByText(/^arms \d+°$/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Finish set' }))
+    await waitFor(async () => expect((await db.sets.toArray())[0]?.exercise).toBe('jumpingjack'))
   }, 15_000)
 
   it('starts the next set from zero, after the rest', async () => {

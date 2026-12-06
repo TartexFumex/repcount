@@ -27,7 +27,7 @@ describe('message catalogues', () => {
 
   it('French strings are not accidentally left in English', () => {
     // Words that are genuinely the same in both languages.
-    const sameInBoth = new Set(['app.name', 'tab.help', 'session.pause', 'settings.seconds', 'settings.version'])
+    const sameInBoth = new Set(['app.name', 'exercise.jumpingjack', 'tab.help', 'session.pause', 'settings.seconds', 'settings.version'])
     const identical = Object.keys(en).filter(
       (k) => en[k as keyof typeof en] === fr[k as keyof typeof fr] && !sameInBoth.has(k),
     )

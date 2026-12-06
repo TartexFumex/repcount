@@ -11,7 +11,7 @@ describe('Settings', () => {
     expect(screen.getByLabelText('Objectif par série')).toHaveValue(20)
     expect(screen.getByRole('switch', { name: 'Annonce vocale du compte' })).toBeChecked()
     expect(screen.getByRole('radio', { name: 'Normale' })).toBeChecked()
-    expect(screen.getByText('Pompes : coude sous 100°. Abdos : hanche sous 75°.')).toBeInTheDocument()
+    expect(screen.getByText('Pompes : coude sous 100°. Abdos : hanche sous 75°. Jumping jacks : bras au-dessus de 125°.')).toBeInTheDocument()
     expect(screen.getByText(/^Version \d+\.\d+\.\d+/)).toBeInTheDocument()
   })
 
@@ -37,7 +37,7 @@ describe('Settings', () => {
     renderWithProviders(<Settings />, { lang: 'en' })
     await userEvent.click(screen.getByRole('radio', { name: 'Strict' }))
     expect(loadSettings().strictness).toBe('strict')
-    expect(screen.getByText('Push-ups: elbow below 90°. Sit-ups: hip below 65°.')).toBeInTheDocument()
+    expect(screen.getByText('Push-ups: elbow below 90°. Sit-ups: hip below 65°. Jumping jacks: arms above 140°.')).toBeInTheDocument()
   })
 
   it('changes the language, model and camera', async () => {

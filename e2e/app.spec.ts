@@ -27,7 +27,9 @@ test.describe('RepCount', () => {
     await page.goto('./')
     await expect(page).toHaveTitle('RepCount')
     await expect(page.getByRole('heading', { name: "Aujourd'hui" })).toBeVisible()
-    for (const name of ['Pompes', 'Abdos', 'Tractions']) await expect(page.getByText(name, { exact: true })).toBeVisible()
+    for (const name of ['Pompes', 'Abdos', 'Tractions', 'Jumping jacks']) {
+      await expect(page.getByText(name, { exact: true })).toBeVisible()
+    }
     await expect(page.getByText(/Première fois/)).toBeVisible()
   })
 
@@ -89,6 +91,36 @@ test.describe('RepCount', () => {
     })
     await expect(page.getByRole('alert')).toHaveCount(0)
     await context.setOffline(false)
+  })
+
+  test('invites the user to install the app and opens the native dialog', async ({ page }) => {
+    await presetSettings(page, {})
+    await page.goto('./')
+    // Headless Chrome never decides on its own that the app is installable:
+    // simulate the browser's beforeinstallprompt event.
+    await page.evaluate(() => {
+      const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+        prompt: async () => {
+          ;(window as unknown as { promptShown: boolean }).promptShown = true
+        },
+        userChoice: Promise.resolve({ outcome: 'accepted' }),
+      })
+      window.dispatchEvent(event)
+    })
+    await expect(page.getByRole('heading', { name: 'Installer RepCount' })).toBeVisible()
+    await page.getByRole('button', { name: 'Installer', exact: true }).click()
+    expect(await page.evaluate(() => (window as unknown as { promptShown?: boolean }).promptShown)).toBe(true)
+    await expect(page.getByRole('heading', { name: 'Installer RepCount' })).toHaveCount(0)
+  })
+
+  test('opens the jumping jacks workout with the real model', async ({ page }) => {
+    await presetSettings(page, { countdown: 0 })
+    await page.goto('./')
+    await page.getByRole('button', { name: /Démarrer : Jumping jacks/ }).click()
+    await expect(page.getByText(/à environ 3 m face à toi/)).toBeVisible()
+    await expect(page.getByRole('button', { name: /Démarrer quand même|Je suis en place/ })).toBeEnabled({
+      timeout: 60_000,
+    })
   })
 
   test('imports a history file and shows it', async ({ page }) => {

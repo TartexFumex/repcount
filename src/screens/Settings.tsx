@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react'
 import { useSettings } from '../hooks/useSettings'
 import { useI18n } from '../i18n'
+import { JACK_ARMS_UP } from '../lib/exercises/jumpingjack'
 import { PUSHUP_PEAK } from '../lib/exercises/pushup'
 import { SITUP_PEAK } from '../lib/exercises/situp'
 import { LIMITS, type Settings as SettingsType } from '../lib/settings'
@@ -98,6 +99,7 @@ export function Settings() {
           {t('settings.strictness.help', {
             pushup: PUSHUP_PEAK[settings.strictness],
             situp: SITUP_PEAK[settings.strictness],
+            jack: JACK_ARMS_UP[settings.strictness],
           })}
         </p>
       </fieldset>

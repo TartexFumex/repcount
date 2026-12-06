@@ -28,6 +28,8 @@ export interface Settings {
   rest: number
   /** Whether the setup guide banner was dismissed / the guide was opened. */
   guideSeen: boolean
+  /** When the "install the app" banner was last dismissed (epoch ms, 0 = never). */
+  installDismissedAt: number
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -43,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   countdown: 5,
   rest: 90,
   guideSeen: false,
+  installDismissedAt: 0,
 }
 
 /** Allowed ranges for numeric settings. */
@@ -50,6 +53,7 @@ export const LIMITS = {
   target: { min: 1, max: 200 },
   countdown: { min: 0, max: 30 },
   rest: { min: 0, max: 600 },
+  installDismissedAt: { min: 0, max: Number.MAX_SAFE_INTEGER },
 } as const
 
 export const STORAGE_KEY = 'repcount.settings.v1'
@@ -84,6 +88,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     countdown: int(r.countdown, LIMITS.countdown, d.countdown),
     rest: int(r.rest, LIMITS.rest, d.rest),
     guideSeen: bool(r.guideSeen, d.guideSeen),
+    installDismissedAt: int(r.installDismissedAt, LIMITS.installDismissedAt, d.installDismissedAt),
   }
 }
 

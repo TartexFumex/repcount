@@ -104,6 +104,20 @@ describe('SetSummary', () => {
     expect(props.onNextNow).toHaveBeenCalled()
   })
 
+  it('shows the arm elevation and a clear reason for jumping jacks', () => {
+    const jackStats = computeSetStats(
+      [
+        { counted: true, count: 1, minValue: 30, durationMs: 900, t: 0 },
+        { counted: false, reason: 'depth', count: 1, minValue: 70, durationMs: 900, t: 0 },
+      ],
+      5000,
+    )
+    renderWithProviders(<SetSummary {...props} exercise="jumpingjack" stats={jackStats} />)
+    expect(screen.getByText('Bras au plus haut')).toBeInTheDocument()
+    expect(screen.getByText('150°')).toBeInTheDocument() // 180 - 30
+    expect(screen.getByText('Non comptées : bras ou jambes pas assez écartés × 1.')).toBeInTheDocument()
+  })
+
   it('handles a set without any valid rep', () => {
     renderWithProviders(<SetSummary {...props} exercise="situp" stats={computeSetStats([], 3000)} />)
     expect(screen.getAllByText('–')).toHaveLength(2)
