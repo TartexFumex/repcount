@@ -176,3 +176,42 @@ export function cycle(
   }
   return frames
 }
+
+/**
+ * Front view of a jumping jack.
+ * @param armElevation angle between torso and arms (15 = arms down, 160 = up)
+ * @param feetSpread ankle distance in hip widths (1 = feet together under the hips)
+ */
+export function jumpingJackPose(armElevation: number, feetSpread = 1, opts: PoseOptions = {}): Landmark[] {
+  const { aspect = 9 / 16, visibility = 0.95 } = opts
+  const pose = emptyPose()
+  const hipHalf = 0.05
+  // Centre of the body in square space (the frame is `aspect` wide).
+  const cx = aspect / 2
+  const build = (side: Side, dirX: number) => {
+    const shoulder = { x: cx + dirX * 0.07, y: 0.35 }
+    const hip = { x: cx + dirX * hipHalf, y: 0.6 }
+    // The arm starts along the torso (shoulder -> hip) and rotates outwards
+    // by armElevation degrees.
+    const torsoLength = Math.hypot(hip.x - shoulder.x, hip.y - shoulder.y)
+    const torso = { x: (hip.x - shoulder.x) / torsoLength, y: (hip.y - shoulder.y) / torsoLength }
+    const arm = rotate(torso, -dirX * armElevation)
+    const elbow = add(shoulder, arm, 0.12)
+    const wrist = add(shoulder, arm, 0.24)
+    const ankle = { x: cx + dirX * hipHalf * feetSpread, y: 0.92 }
+    const knee = { x: (hip.x + ankle.x) / 2, y: (hip.y + ankle.y) / 2 }
+    const s = SIDES[side]
+    put(pose, s.shoulder, shoulder, aspect, visibility)
+    put(pose, s.elbow, elbow, aspect, visibility)
+    put(pose, s.wrist, wrist, aspect, visibility)
+    put(pose, s.hip, hip, aspect, visibility)
+    put(pose, s.knee, knee, aspect, visibility)
+    put(pose, s.ankle, ankle, aspect, visibility)
+  }
+  // Facing the camera: the person's left side is on the right of the image.
+  build('left', 1)
+  build('right', -1)
+  put(pose, LM.nose, { x: cx, y: 0.27 }, aspect, visibility)
+  hide(pose, opts.hide)
+  return pose
+}

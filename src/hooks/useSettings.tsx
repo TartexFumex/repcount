@@ -6,7 +6,7 @@ interface SettingsContextValue {
   settings: Settings
   /** Merges a partial update, validates it and persists it. */
   update: (patch: Partial<Settings>) => void
-  /** Restores the defaults (keeps `guideSeen`). */
+  /** Restores the defaults (keeps `guideSeen` and `installDismissedAt`). */
   reset: () => void
 }
 
@@ -25,7 +25,7 @@ export function SettingsProvider({ children, initial }: { children: ReactNode; i
 
   const reset = useCallback(() => {
     setSettings((prev) => {
-      const next = { ...DEFAULT_SETTINGS, guideSeen: prev.guideSeen }
+      const next = { ...DEFAULT_SETTINGS, guideSeen: prev.guideSeen, installDismissedAt: prev.installDismissedAt }
       saveSettings(next)
       return next
     })

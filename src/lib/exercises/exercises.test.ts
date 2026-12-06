@@ -10,8 +10,8 @@ const LEVELS: Strictness[] = ['easy', 'normal', 'strict']
 const ASPECT = 16 / 9
 
 describe('exercise registry', () => {
-  it('registers the three exercises in display order', () => {
-    expect(EXERCISE_IDS).toEqual(['pushup', 'situp', 'pullup'])
+  it('registers the four exercises in display order', () => {
+    expect(EXERCISE_IDS).toEqual(['pushup', 'situp', 'pullup', 'jumpingjack'])
     for (const id of EXERCISE_IDS) expect(EXERCISES[id].id).toBe(id)
   })
 

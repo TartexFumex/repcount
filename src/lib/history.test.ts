@@ -66,7 +66,7 @@ describe('aggregations', () => {
   ]
 
   it('totals today per exercise', () => {
-    expect(todayTotals(sets, NOW)).toEqual({ pushup: 38, situp: 0, pullup: 6 })
+    expect(todayTotals(sets, NOW)).toEqual({ pushup: 38, situp: 0, pullup: 6, jumpingjack: 0 })
   })
 
   it('builds the 7 bars of the current week', () => {
@@ -90,8 +90,8 @@ describe('aggregations', () => {
   })
 
   it('finds the best set of each exercise', () => {
-    expect(records(sets)).toEqual({ pushup: 99, situp: 25, pullup: 6 })
-    expect(records([])).toEqual({ pushup: 0, situp: 0, pullup: 0 })
+    expect(records(sets)).toEqual({ pushup: 99, situp: 25, pullup: 6, jumpingjack: 0 })
+    expect(records([])).toEqual({ pushup: 0, situp: 0, pullup: 0, jumpingjack: 0 })
   })
 })
 

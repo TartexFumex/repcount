@@ -29,6 +29,13 @@ export function ExerciseIcon({ id }: { id: ExerciseId }) {
           <path d="M10 8l3 7h6M13 15l3 4M3 19h18" />
         </svg>
       )
+    case 'jumpingjack':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="4.5" r="2" />
+          <path d="M12 7v7M12 9l-6-5M12 9l6-5M12 14l-4 7M12 14l4 7" />
+        </svg>
+      )
     case 'pullup':
       return (
         <svg {...common}>

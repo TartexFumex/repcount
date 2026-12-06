@@ -1,7 +1,7 @@
 {
   "name": "repcount",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "copy-wasm": "node scripts/copy-mediapipe-wasm.mjs",
@@ -42,6 +42,6 @@
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
   },
-  "description": "Count push-ups, sit-ups and pull-ups with your phone camera and an on-device neural network. Offline-ready PWA.",
+  "description": "Count push-ups, sit-ups, pull-ups and jumping jacks with your phone camera and an on-device neural network. Offline-ready PWA.",
   "license": "MIT"
 }

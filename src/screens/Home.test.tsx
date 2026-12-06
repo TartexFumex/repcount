@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../lib/db'
@@ -13,11 +13,11 @@ beforeEach(async () => {
 })
 
 describe('Home', () => {
-  it('lists the three exercises with zero reps on a fresh install', async () => {
+  it('lists the four exercises with zero reps on a fresh install', async () => {
     renderWithProviders(<Home offlineReady={false} onNavigate={() => {}} now={NOW} />)
     expect(screen.getByRole('heading', { name: "Aujourd'hui" })).toBeInTheDocument()
-    for (const name of ['Pompes', 'Abdos', 'Tractions']) expect(screen.getByText(name)).toBeInTheDocument()
-    expect(screen.getAllByText('Pas encore fait')).toHaveLength(3)
+    for (const name of ['Pompes', 'Abdos', 'Tractions', 'Jumping jacks']) expect(screen.getByText(name)).toBeInTheDocument()
+    expect(screen.getAllByText('Pas encore fait')).toHaveLength(4)
     expect(screen.getByText('Préparation du mode hors ligne…')).toBeInTheDocument()
   })
 
@@ -48,6 +48,19 @@ describe('Home', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Ouvrir le guide' }))
     expect(onNavigate).toHaveBeenCalledWith({ name: 'guide' })
     expect(screen.queryByRole('button', { name: 'Ouvrir le guide' })).not.toBeInTheDocument()
+  })
+
+  it('invites the user to install the app when the browser allows it', () => {
+    renderWithProviders(<Home offlineReady onNavigate={() => {}} now={NOW} />)
+    act(() => {
+      window.dispatchEvent(
+        Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+          prompt: async () => {},
+          userChoice: Promise.resolve({ outcome: 'accepted' }),
+        }),
+      )
+    })
+    expect(screen.getByRole('heading', { name: 'Installer RepCount' })).toBeInTheDocument()
   })
 
   it('hides the guide invitation once seen', () => {

@@ -1,6 +1,6 @@
 # RepCount
 
-**Count push-ups, sit-ups and pull-ups with your phone camera.**
+**Count push-ups, sit-ups, pull-ups and jumping jacks with your phone camera.**
 An on-device neural network follows your body, a small state machine counts
 your reps, and everything works offline once the app is installed.
 
@@ -12,6 +12,7 @@ your reps, and everything works offline once the app is installed.
 - Video never leaves the phone and is never recorded
 - Installable Progressive Web App, works in airplane mode
 - Spoken count, beeps and vibration, so you never have to look at the screen
+- Invites you to install it: native install dialog on Android/Chrome, step-by-step hint on iPhone
 
 ## How it works
 
@@ -31,6 +32,7 @@ camera ──▶ MediaPipe Pose Landmarker ──▶ joint angle ──▶ One E
    | Push-ups  | Side view, ~2 m        | Elbow angle (shoulder–elbow–wrist)       | Straight body (shoulder–hip–ankle angle)      |
    | Sit-ups   | Side view, ~1.5 m      | Hip angle (shoulder–hip–knee)            | –                                             |
    | Pull-ups  | Front view, 2–3 m      | Elbow angle, both arms                   | Nose must reach the height of the hands (bar) |
+   | Jumping jacks | Front view, ~3 m   | 180° − arm elevation (hip–shoulder–wrist) | Feet apart at the top (ankle spread in hip widths) |
 
 3. **Smoothing.** A [One Euro filter](https://gery.casiez.net/1euro/) removes landmark jitter without adding lag on
    fast movements.
@@ -64,7 +66,8 @@ first visit (about 21 MB). The heavier "full" model is only downloaded if select
 ```
 src/
   lib/                 Pure logic, no React (fully unit-tested)
-    exercises/         Push-up, sit-up and pull-up definitions
+    exercises/         Push-up, sit-up, pull-up and jumping jack definitions
+    install.ts         When to show the "install the app" invitation
     repCounter.ts      Hysteresis state machine
     setEngine.ts       Exercise + filter + counter, called on every frame
     sessionFlow.ts     Reducer of the workout screen (setup → countdown → set → summary → rest)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cycle, jitter, pullupPose, pushupPose, seededRandom, situpPose } from '../test/poses'
+import { cycle, jitter, jumpingJackPose, pullupPose, pushupPose, seededRandom, situpPose } from '../test/poses'
 import type { ExerciseId } from './exercises'
 import type { Landmark } from './landmarks'
 import { SetEngine } from './setEngine'
@@ -30,6 +30,14 @@ const MOVES: Record<ExerciseId, { pose: (v: number) => Landmark[]; high: number;
   pushup: { pose: (v) => pushupPose(v), high: 170, low: 80 },
   situp: { pose: (v) => situpPose(v), high: 140, low: 55 },
   pullup: { pose: (v) => pullupPose(v), high: 172, low: 45 },
+  // Signal = 180 - arm elevation; legs open as the arms go up.
+  jumpingjack: { pose: (v) => jackFrame(180 - v), high: 165, low: 20 },
+}
+
+/** Jumping jack frame where the feet spread follows the arms. */
+function jackFrame(elevation: number, legs = true) {
+  const spread = legs ? 1 + (2 * Math.max(0, elevation - 15)) / 145 : 1
+  return jumpingJackPose(elevation, spread, { aspect: ASPECT })
 }
 
 describe('SetEngine on synthetic videos', () => {
@@ -71,6 +79,22 @@ describe('SetEngine on synthetic videos', () => {
     const engine = simulate(new SetEngine('pushup'), 3, (v) => pushupPose(v, 125), MOVES.pushup)
     expect(engine.reps).toBe(0)
     expect(engine.events.every((e) => e.reason === 'form')).toBe(true)
+  })
+
+  it('rejects jumping jacks done with the feet together', () => {
+    const engine = simulate(new SetEngine('jumpingjack'), 4, (v) => jackFrame(180 - v, false), MOVES.jumpingjack)
+    expect(engine.reps).toBe(0)
+    expect(engine.events).toHaveLength(4)
+  })
+
+  it('rejects jumping jacks where the arms stay at shoulder height', () => {
+    const engine = simulate(new SetEngine('jumpingjack'), 3, MOVES.jumpingjack.pose, { high: 165, low: 85 })
+    expect(engine.reps).toBe(0)
+  })
+
+  it('counts fast jumping jacks (about 1.5 per second)', () => {
+    const engine = simulate(new SetEngine('jumpingjack'), 15, MOVES.jumpingjack.pose, { ...MOVES.jumpingjack, periodMs: 650 })
+    expect(engine.reps).toBe(15)
   })
 
   it('rejects pull-ups where the chin does not reach the bar', () => {

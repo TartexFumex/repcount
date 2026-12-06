@@ -3,7 +3,7 @@
  * screens. Dates are handled in the phone's local time zone.
  */
 import type { SetRecord } from './db'
-import type { ExerciseId } from './exercises'
+import { zeroPerExercise, type ExerciseId } from './exercises'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -33,7 +33,7 @@ export function addDays(time: number, days: number): number {
 export function todayTotals(sets: readonly SetRecord[], now: number): Record<ExerciseId, number> {
   const from = startOfDay(now)
   const to = addDays(from, 1)
-  const totals: Record<ExerciseId, number> = { pushup: 0, situp: 0, pullup: 0 }
+  const totals = zeroPerExercise()
   for (const s of sets) if (s.date >= from && s.date < to) totals[s.exercise] += s.reps
   return totals
 }
@@ -105,7 +105,7 @@ export function formatSets(reps: readonly number[]): string {
 
 /** Best single set per exercise (0 when never done). */
 export function records(sets: readonly SetRecord[]): Record<ExerciseId, number> {
-  const best: Record<ExerciseId, number> = { pushup: 0, situp: 0, pullup: 0 }
+  const best = zeroPerExercise()
   for (const s of sets) best[s.exercise] = Math.max(best[s.exercise], s.reps)
   return best
 }
