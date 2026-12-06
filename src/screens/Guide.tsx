@@ -1,6 +1,7 @@
 /** Setup guide (tutorial): install, camera permission, placement, tips. */
 import { ExerciseIcon } from '../components/Icons'
 import { useI18n } from '../i18n'
+import { HOLD_IDS } from '../lib/activities'
 import { EXERCISE_IDS } from '../lib/exercises'
 
 export function Guide() {
@@ -40,6 +41,17 @@ export function Guide() {
               </span>
             </li>
           ))}
+          <li>
+            <span className="card-icon hold-icons">
+              {HOLD_IDS.map((id) => (
+                <ExerciseIcon key={id} id={id} />
+              ))}
+            </span>
+            <span>
+              <b>{t('home.holdsTitle')}</b>
+              <small>{t('guide.place.holds')}</small>
+            </span>
+          </li>
         </ul>
       </section>
 

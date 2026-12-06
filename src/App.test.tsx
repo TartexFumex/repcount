@@ -79,6 +79,15 @@ describe('App', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('secure (https)')
   })
 
+  it('opens the timed screen for a street workout hold', async () => {
+    withSettings({ language: 'en' })
+    window.location.hash = '#/session/frontlever'
+    render(<App />)
+    expect(await screen.findByText('Front lever')).toBeInTheDocument()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('secure (https)')
+  })
+
   it('falls back to home for unknown routes', () => {
     window.location.hash = '#/session/squat'
     render(<App />)

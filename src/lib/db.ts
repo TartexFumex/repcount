@@ -2,17 +2,18 @@
  * Local workout history stored in IndexedDB through Dexie.
  *
  * One row = one finished set. Sets of the same workout share a `sessionId`.
+ * For a timed hold, `reps` is the number of holds and `holdMs` the best one.
  * Nothing ever leaves the device; export/import uses plain JSON files.
  */
 import Dexie, { type EntityTable } from 'dexie'
-import { isExerciseId, type ExerciseId } from './exercises'
+import { isActivityId, type ActivityId } from './activities'
 
 export interface SetRecord {
   /** Auto-incremented primary key. */
   id?: number
   /** Groups the sets done in one workout. */
   sessionId: string
-  exercise: ExerciseId
+  exercise: ActivityId
   /** End of the set, epoch milliseconds. */
   date: number
   reps: number
@@ -20,6 +21,8 @@ export interface SetRecord {
   durationMs: number
   /** Average lowest angle of valid reps (degrees), null if no valid rep. */
   avgDepth: number | null
+  /** Street workout holds only: longest hold of the set, in milliseconds. */
+  holdMs?: number
 }
 
 export class RepCountDB extends Dexie {
@@ -71,7 +74,7 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 export function parseSetRecord(raw: unknown): Omit<SetRecord, 'id'> | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
-  if (typeof r.sessionId !== 'string' || !isExerciseId(r.exercise)) return null
+  if (typeof r.sessionId !== 'string' || !isActivityId(r.exercise)) return null
   if (!isNum(r.date) || !isNum(r.reps) || !isNum(r.rejected) || !isNum(r.durationMs)) return null
   if (r.reps < 0 || r.rejected < 0 || r.durationMs < 0) return null
   return {
@@ -82,6 +85,7 @@ export function parseSetRecord(raw: unknown): Omit<SetRecord, 'id'> | null {
     rejected: Math.round(r.rejected),
     durationMs: r.durationMs,
     avgDepth: isNum(r.avgDepth) ? r.avgDepth : null,
+    ...(isNum(r.holdMs) && r.holdMs >= 0 ? { holdMs: r.holdMs } : {}),
   }
 }
 

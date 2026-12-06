@@ -3,7 +3,7 @@
  * screens. Dates are handled in the phone's local time zone.
  */
 import type { SetRecord } from './db'
-import { zeroPerExercise, type ExerciseId } from './exercises'
+import { isHold, zeroPerActivity, type ActivityId } from './activities'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -29,12 +29,19 @@ export function addDays(time: number, days: number): number {
   return d.getTime()
 }
 
-/** Total reps per exercise for the day containing `now`. */
-export function todayTotals(sets: readonly SetRecord[], now: number): Record<ExerciseId, number> {
+/**
+ * Today's figure per activity: total reps for counted exercises, best hold
+ * (milliseconds) for timed holds.
+ */
+export function todayTotals(sets: readonly SetRecord[], now: number): Record<ActivityId, number> {
   const from = startOfDay(now)
   const to = addDays(from, 1)
-  const totals = zeroPerExercise()
-  for (const s of sets) if (s.date >= from && s.date < to) totals[s.exercise] += s.reps
+  const totals = zeroPerActivity()
+  for (const s of sets) {
+    if (s.date < from || s.date >= to) continue
+    if (isHold(s.exercise)) totals[s.exercise] = Math.max(totals[s.exercise], s.holdMs ?? 0)
+    else totals[s.exercise] += s.reps
+  }
   return totals
 }
 
@@ -46,14 +53,16 @@ export interface DayTotal {
   isToday: boolean
 }
 
-/** Reps per day from Monday to Sunday of the current week. */
+/** Reps per day from Monday to Sunday of the current week (holds excluded). */
 export function weekTotals(sets: readonly SetRecord[], now: number): DayTotal[] {
   const monday = startOfWeek(now)
   const today = startOfDay(now)
   return Array.from({ length: 7 }, (_, i) => {
     const day = addDays(monday, i)
     const next = addDays(monday, i + 1)
-    const total = sets.filter((s) => s.date >= day && s.date < next).reduce((sum, s) => sum + s.reps, 0)
+    const total = sets
+      .filter((s) => s.date >= day && s.date < next && !isHold(s.exercise))
+      .reduce((sum, s) => sum + s.reps, 0)
     return { day, total, isToday: day === today }
   })
 }
@@ -61,11 +70,13 @@ export function weekTotals(sets: readonly SetRecord[], now: number): DayTotal[] 
 /** Sets of one exercise done during one workout. */
 export interface WorkoutGroup {
   sessionId: string
-  exercise: ExerciseId
+  exercise: ActivityId
   /** Date of the last set of the group. */
   date: number
   /** Reps of each set, in chronological order. */
   reps: number[]
+  /** Best hold of each set (holds only), in chronological order. */
+  holdMs: number[]
   /** Ids of the sets, to delete the group. */
   ids: number[]
 }
@@ -78,10 +89,11 @@ export function groupWorkouts(sets: readonly SetRecord[]): WorkoutGroup[] {
     const key = `${s.sessionId}|${s.exercise}`
     let g = groups.get(key)
     if (!g) {
-      g = { sessionId: s.sessionId, exercise: s.exercise, date: s.date, reps: [], ids: [] }
+      g = { sessionId: s.sessionId, exercise: s.exercise, date: s.date, reps: [], holdMs: [], ids: [] }
       groups.set(key, g)
     }
     g.reps.push(s.reps)
+    if (s.holdMs !== undefined) g.holdMs.push(s.holdMs)
     if (s.id !== undefined) g.ids.push(s.id)
     g.date = Math.max(g.date, s.date)
   }
@@ -89,7 +101,7 @@ export function groupWorkouts(sets: readonly SetRecord[]): WorkoutGroup[] {
 }
 
 /** Most recent workout group of an exercise, or null. */
-export function lastWorkout(sets: readonly SetRecord[], exercise: ExerciseId): WorkoutGroup | null {
+export function lastWorkout(sets: readonly SetRecord[], exercise: ActivityId): WorkoutGroup | null {
   return groupWorkouts(sets.filter((s) => s.exercise === exercise))[0] ?? null
 }
 
@@ -103,10 +115,16 @@ export function formatSets(reps: readonly number[]): string {
   return reps.join(' + ')
 }
 
-/** Best single set per exercise (0 when never done). */
-export function records(sets: readonly SetRecord[]): Record<ExerciseId, number> {
-  const best = zeroPerExercise()
-  for (const s of sets) best[s.exercise] = Math.max(best[s.exercise], s.reps)
+/**
+ * Personal records (0 when never done): most reps in one set for counted
+ * exercises, longest hold (milliseconds) for timed holds.
+ */
+export function records(sets: readonly SetRecord[]): Record<ActivityId, number> {
+  const best = zeroPerActivity()
+  for (const s of sets) {
+    const value = isHold(s.exercise) ? (s.holdMs ?? 0) : s.reps
+    best[s.exercise] = Math.max(best[s.exercise], value)
+  }
   return best
 }
 

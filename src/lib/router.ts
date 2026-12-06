@@ -4,14 +4,14 @@
  * GitHub Pages serves static files only and cannot rewrite /repcount/history
  * to index.html, so routes live in the URL hash (#/history) instead.
  */
-import { isExerciseId, type ExerciseId } from './exercises'
+import { isActivityId, type ActivityId } from './activities'
 
 export type Route =
   | { name: 'home' }
   | { name: 'history' }
   | { name: 'settings' }
   | { name: 'guide' }
-  | { name: 'session'; exercise: ExerciseId }
+  | { name: 'session'; exercise: ActivityId }
 
 /** Parses a location hash ("#/session/pushup") into a Route. Unknown -> home. */
 export function parseRoute(hash: string): Route {
@@ -22,7 +22,7 @@ export function parseRoute(hash: string): Route {
     case 'guide':
       return { name: parts[0] as 'history' | 'settings' | 'guide' }
     case 'session':
-      return isExerciseId(parts[1]) ? { name: 'session', exercise: parts[1] } : { name: 'home' }
+      return isActivityId(parts[1]) ? { name: 'session', exercise: parts[1] } : { name: 'home' }
     default:
       return { name: 'home' }
   }

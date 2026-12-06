@@ -1,8 +1,8 @@
 # RepCount
 
-**Count push-ups, sit-ups, pull-ups and jumping jacks with your phone camera.**
+**Count push-ups, sit-ups, pull-ups and jumping jacks, and time street workout holds, with your phone camera.**
 An on-device neural network follows your body, a small state machine counts
-your reps, and everything works offline once the app is installed.
+your reps (or times your holds), and everything works offline once the app is installed.
 
 **Live app:** https://tartexfumex.github.io/repcount/
 
@@ -41,6 +41,24 @@ camera ──▶ MediaPipe Pose Landmarker ──▶ joint angle ──▶ One E
    reps that are too fast are reported as rejected, with the reason, on the summary screen.
    Thresholds depend on the "Range of motion required" setting (easy / normal / strict).
 
+### Street workout holds (timed)
+
+Static holds are **timed instead of counted**. On every frame, each hold checks a short list of body criteria; the
+clock runs only while all of them are met, and the list is shown live so you know what to fix.
+
+| Hold        | Camera            | Criteria                                                                       |
+|-------------|-------------------|--------------------------------------------------------------------------------|
+| L-sit       | Side view, ~2 m   | Torso upright, legs horizontal and straight, arms straight, hands below shoulders |
+| Handstand   | Side view, 2–3 m  | Upside down, body vertical and straight, arms straight                          |
+| Front lever | Side view, 2–3 m  | Body horizontal and straight, arms straight, hands above shoulders (bar)        |
+| Human flag  | Front view, 3–4 m | Body horizontal and straight, both arms straight, one hand above / one below    |
+| Planche     | Side view, 2–3 m  | Body horizontal and straight (a push-up plank slopes and is rejected), arms straight, hands below |
+
+The `HoldTimer` (`src/lib/holdTimer.ts`) starts a hold after 0.5 s in position (so passing through the position does
+not count), backdates it to the first frame, tolerates detection losses up to 0.4 s and discards holds under 1 s.
+A set stores the number of holds and the best one; the target hold time (30 s by default) is a setting.
+Angle tolerances scale with the same easy / normal / strict setting.
+
 ## Tech stack
 
 | Area            | Choice                                                                 |
@@ -67,6 +85,10 @@ first visit (about 21 MB). The heavier "full" model is only downloaded if select
 src/
   lib/                 Pure logic, no React (fully unit-tested)
     exercises/         Push-up, sit-up, pull-up and jumping jack definitions
+    holds/             Street workout holds: criteria and the five hold definitions
+    holdTimer.ts       Times a hold from a per-frame "in position" flag
+    holdEngine.ts      Hold definition + timer, called on every frame
+    activities.ts      Exercises and holds together (ids, time formatting)
     install.ts         When to show the "install the app" invitation
     repCounter.ts      Hysteresis state machine
     setEngine.ts       Exercise + filter + counter, called on every frame
@@ -75,8 +97,8 @@ src/
     pose.ts            MediaPipe loader (GPU with CPU fallback, cached per model)
     db.ts history.ts   IndexedDB history, export/import, aggregations
     settings.ts        Validated settings
-  hooks/               React hooks (camera, model, settings, routing, PWA)
-  screens/             Home, Session (workout), History, Settings, Guide
+  hooks/               React hooks (camera, model, frame loop, settings, routing, PWA)
+  screens/             Home, Session (workout), HoldSession (timed holds), History, Settings, Guide
   components/          Tab bar, set summary, update banner, icons
   i18n/                en.ts (reference) and fr.ts catalogues
   test/                Test helpers: synthetic pose generators, render helper
@@ -118,7 +140,10 @@ deployment if anything fails.
   (same keys and placeholders in both languages).
 - **Component and integration tests** (`*.test.tsx`, jsdom): every screen, plus the full workout screen with a fake
   camera and a fake neural network "doing" push-ups: reps are counted live, the summary is shown and the set is saved
-  in IndexedDB.
+  in IndexedDB. Same for the timed screen, with a fake person going in and out of an L-sit.
+- **Hold tests**: every hold is checked on synthetic poses (perfect form, then each criterion broken one at a time,
+  borderline cases per strictness, landmark noise, no confusion between side-view holds), plus the timer
+  (confirmation, grace period, minimum hold, best / total).
 - **End-to-end tests** (`e2e/`, Playwright): the production build in a phone-sized Chromium with Chrome's fake camera.
   The real MediaPipe model runs on the video stream, the real service worker is installed, and the app is then
   reloaded **offline** to check that the app and the model still work.

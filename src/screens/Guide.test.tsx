@@ -18,6 +18,8 @@ describe('Guide', () => {
     ])
     expect(screen.getByText(/Android \(Chrome\)/)).toBeInTheDocument()
     for (const name of ['Pompes', 'Abdos', 'Tractions', 'Jumping jacks']) expect(screen.getByText(name)).toBeInTheDocument()
+    expect(screen.getByText('Street workout')).toBeInTheDocument()
+    expect(screen.getByText(/Drapeau : de face/)).toBeInTheDocument()
   })
 
   it('is available in English', () => {

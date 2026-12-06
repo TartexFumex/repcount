@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState } from 'react'
 import { useI18n } from '../i18n'
 import { buildExport, db, importSets, listSets, parseExport } from '../lib/db'
-import { EXERCISE_IDS } from '../lib/exercises'
+import { ACTIVITY_IDS, formatHold, isHold } from '../lib/activities'
 import { formatSets, groupWorkouts, records, relativeDay, weekTotals } from '../lib/history'
 
 export function History({ now: fixedNow }: { now?: number }) {
@@ -67,8 +67,12 @@ export function History({ now: fixedNow }: { now?: number }) {
       ) : (
         <>
           <ul className="records">
-            {EXERCISE_IDS.filter((id) => best[id] > 0).map((id) => (
-              <li key={id}>{t('history.record', { exercise: t(`exercise.${id}`), n: best[id] })}</li>
+            {ACTIVITY_IDS.filter((id) => best[id] > 0).map((id) => (
+              <li key={id}>
+                {isHold(id)
+                  ? t('history.recordHold', { exercise: t(`exercise.${id}`), time: formatHold(best[id]) })
+                  : t('history.record', { exercise: t(`exercise.${id}`), n: best[id] })}
+              </li>
             ))}
           </ul>
           <ul className="list">
@@ -78,7 +82,9 @@ export function History({ now: fixedNow }: { now?: number }) {
                   <b>{t(`exercise.${g.exercise}`)}</b>
                   <small>{dayLabel(g.date)}</small>
                 </span>
-                <span className="list-value">{formatSets(g.reps)}</span>
+                <span className="list-value">
+                  {isHold(g.exercise) ? g.holdMs.map(formatHold).join(' + ') : formatSets(g.reps)}
+                </span>
                 <button
                   type="button"
                   className="btn small ghost"

@@ -1,0 +1,366 @@
+/**
+ * Workout screen for street workout holds: same flow as the repetition
+ * screen (setup, countdown, set, summary, rest) but a clock replaces the rep
+ * counter. The clock only runs while every criterion of the hold is met, and
+ * the criteria are listed live so the user knows what to correct.
+ */
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { HoldSummary, type HoldSetStats } from '../components/HoldSummary'
+import { CloseIcon, SwitchCameraIcon } from '../components/Icons'
+import { useCamera } from '../hooks/useCamera'
+import { useFrameLoop, type FrameHandler } from '../hooks/useFrameLoop'
+import { usePoseDetector } from '../hooks/usePoseDetector'
+import { useSettings } from '../hooks/useSettings'
+import { useI18n } from '../i18n'
+import { formatHold } from '../lib/activities'
+import { addSet } from '../lib/db'
+import type { FramingCheck } from '../lib/exercises'
+import { beep, keepScreenOn, speak, unlockAudio, vibrate } from '../lib/feedback'
+import { HoldEngine } from '../lib/holdEngine'
+import { HOLDS } from '../lib/holds/definitions'
+import type { Criterion, HoldId } from '../lib/holds/types'
+import type { HoldEvent } from '../lib/holdTimer'
+import { loadPoseDetector } from '../lib/pose'
+import { activeDuration, initialSession, sessionReducer } from '../lib/sessionFlow'
+import { computeSetStats, formatDuration } from '../lib/setStats'
+
+interface Props {
+  hold: HoldId
+  onExit: () => void
+  /** Injectable model loader (tests). */
+  loadDetector?: typeof loadPoseDetector
+}
+
+interface Hud {
+  holding: boolean
+  currentMs: number
+  bestMs: number
+  criteria: Criterion[]
+  framing: FramingCheck
+  person: boolean
+  fps: number
+  lowLight: boolean
+}
+
+const EMPTY_HUD: Hud = {
+  holding: false,
+  currentMs: 0,
+  bestMs: 0,
+  criteria: [],
+  framing: { ok: false, missing: [] },
+  person: false,
+  fps: 0,
+  lowLight: false,
+}
+
+/** The voice announces the time held every ANNOUNCE_EVERY seconds. */
+const ANNOUNCE_EVERY = 5
+
+function newSessionId(): string {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: Props) {
+  const { t, lang } = useI18n()
+  const { settings } = useSettings()
+  const definition = HOLDS[hold]
+
+  const [facing, setFacing] = useState(settings.facingMode)
+  const camera = useCamera(facing)
+  const pose = usePoseDetector(settings.model, loadDetector)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+
+  const [engine] = useState(() => new HoldEngine(hold, settings.strictness))
+  const [sessionId] = useState(newSessionId)
+  const [session, dispatch] = useReducer(sessionReducer, settings.countdown, initialSession)
+  const [hud, setHud] = useState<Hud>(EMPTY_HUD)
+  const [stats, setStats] = useState<HoldSetStats | null>(null)
+
+  const phaseRef = useRef(session.phase)
+  useEffect(() => {
+    phaseRef.current = session.phase
+  }, [session.phase])
+  useEffect(() => engine.setStrictness(settings.strictness), [engine, settings.strictness])
+
+  // ---- Audio feedback, read through a ref by the frame loop -----------------
+  const announced = useRef(0)
+  const feedback = useRef({
+    start: () => {},
+    tick: (_seconds: number) => {},
+    end: (_event: HoldEvent) => {},
+  })
+  useEffect(() => {
+    feedback.current = {
+      start: () => {
+        announced.current = 0
+        if (settings.beep) beep(990, 150)
+        if (settings.vibrate) vibrate(40)
+      },
+      tick: (seconds) => {
+        if (!settings.voice) return
+        speak(seconds === settings.holdTarget ? `${seconds}. ${t('speech.target')}` : String(seconds), lang)
+      },
+      end: (event) => {
+        if (settings.beep) beep(440, 250)
+        if (settings.vibrate) vibrate([30, 60, 30])
+        if (settings.voice) speak(t('speech.holdEnd', { n: Math.floor(event.durationMs / 1000) }), lang)
+      },
+    }
+  }, [settings.beep, settings.vibrate, settings.voice, settings.holdTarget, t, lang])
+
+  // ---- Frame loop --------------------------------------------------------------
+  const lastHud = useRef(0)
+  const wasHolding = useRef(false)
+  const onFrame = useCallback<FrameHandler>(
+    (landmarks, now, aspect, frameStats) => {
+      const timing = phaseRef.current === 'active'
+      const result = engine.process(landmarks, now, aspect, timing)
+      const { holding, currentMs } = result.timer
+      if (holding && !wasHolding.current) feedback.current.start()
+      wasHolding.current = holding
+      if (holding) {
+        // Announce 5 s, 10 s, 15 s… once each; also the target if it is not a multiple of 5.
+        const seconds = Math.floor(currentMs / 1000)
+        const step = seconds === settings.holdTarget ? seconds : Math.floor(seconds / ANNOUNCE_EVERY) * ANNOUNCE_EVERY
+        if (step > announced.current) {
+          announced.current = step
+          feedback.current.tick(step)
+        }
+      }
+      if (result.event) feedback.current.end(result.event)
+      if (result.event || now - lastHud.current >= 100) {
+        lastHud.current = now
+        setHud({
+          holding,
+          currentMs,
+          bestMs: result.timer.bestMs,
+          criteria: result.check?.criteria ?? [],
+          framing: result.framing,
+          person: result.personDetected,
+          fps: frameStats.fps,
+          lowLight: frameStats.lowLight,
+        })
+      }
+    },
+    [engine, settings.holdTarget],
+  )
+  useFrameLoop({ videoRef: camera.videoRef, canvasRef, ready: camera.status === 'ready', detector: pose.detector, onFrame })
+
+  // ---- Timers and wake lock ----------------------------------------------------
+  const ticking = session.phase === 'countdown' || session.phase === 'rest'
+  useEffect(() => {
+    if (!ticking) return
+    const id = window.setInterval(() => dispatch({ type: 'tick', now: performance.now() }), 1000)
+    return () => window.clearInterval(id)
+  }, [ticking])
+  useEffect(() => {
+    if (session.phase === 'countdown' && session.remaining <= 3 && settings.beep) beep(660, 100)
+  }, [session.phase, session.remaining, settings.beep])
+  useEffect(() => (settings.keepAwake ? keepScreenOn() : undefined), [settings.keepAwake])
+
+  // ---- Actions -------------------------------------------------------------------
+  const start = () => {
+    unlockAudio()
+    engine.reset()
+    wasHolding.current = false
+    dispatch({ type: 'ready', now: performance.now() })
+  }
+
+  const finishSet = () => {
+    const now = performance.now()
+    engine.stop()
+    const state = engine.state
+    const result: HoldSetStats = {
+      bestMs: state.bestMs,
+      totalMs: state.totalMs,
+      holds: state.holds,
+      durationMs: activeDuration(session, now),
+    }
+    setStats(result)
+    dispatch({ type: 'finish', stats: computeSetStats([], result.durationMs) })
+    if (result.holds > 0) {
+      void addSet({
+        sessionId,
+        exercise: hold,
+        date: Date.now(),
+        reps: result.holds,
+        rejected: 0,
+        durationMs: result.durationMs,
+        avgDepth: null,
+        holdMs: Math.round(result.bestMs),
+      }).catch((e: unknown) => console.error('Could not save the set', e))
+    }
+  }
+
+  const nextSet = (withRest: boolean) => {
+    engine.reset()
+    wasHolding.current = false
+    setHud((h) => ({ ...h, holding: false, currentMs: 0, bestMs: 0 }))
+    const now = performance.now()
+    dispatch(withRest ? { type: 'rest', seconds: settings.rest, now } : { type: 'nextNow', now })
+  }
+
+  // ---- Rendering -----------------------------------------------------------------
+  const mirror = facing === 'user' ? 'mirror' : undefined
+  const loading = camera.status === 'starting' || (camera.status === 'ready' && pose.status === 'loading')
+  const timing = session.phase === 'active' || session.phase === 'paused'
+  const missing = hud.framing.missing.map((p) => t(`part.${p}`)).join(', ')
+  const progress = Math.min(100, (hud.bestMs / (settings.holdTarget * 1000)) * 100)
+
+  return (
+    <div className="session">
+      <header className="session-bar">
+        <button type="button" className="icon-btn" aria-label={t('common.back')} onClick={onExit}>
+          <CloseIcon />
+        </button>
+        <div className="session-title">
+          <b>{t(`exercise.${hold}`)}</b>
+          <span>
+            {t('session.setNumber', { n: session.setNumber })} · {t(definition.view === 'side' ? 'view.side' : 'view.front')}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={t('session.switchCamera')}
+          onClick={() => setFacing((f) => (f === 'user' ? 'environment' : 'user'))}
+        >
+          <SwitchCameraIcon />
+        </button>
+      </header>
+
+      <div className="stage">
+        <video ref={camera.videoRef} className={mirror} playsInline muted />
+        <canvas ref={canvasRef} className={mirror} aria-hidden="true" />
+
+        {loading && (
+          <div className="overlay center" role="status">
+            <span className="spinner" aria-hidden="true" />
+            <p>{camera.status === 'starting' ? t('session.startingCamera') : t('session.loadingModel')}</p>
+          </div>
+        )}
+        {camera.status === 'error' && camera.error && (
+          <div className="overlay center" role="alert">
+            <p>{t(`error.${camera.error}`)}</p>
+            <button type="button" className="btn" onClick={camera.retry}>
+              {t('common.retry')}
+            </button>
+          </div>
+        )}
+        {camera.status === 'ready' && pose.status === 'error' && (
+          <div className="overlay center" role="alert">
+            <p>{t('error.model')}</p>
+            <button type="button" className="btn" onClick={pose.retry}>
+              {t('common.retry')}
+            </button>
+          </div>
+        )}
+
+        {timing && (
+          <>
+            <div className={hud.holding ? 'big-count' : 'big-count idle'} aria-live="off" data-testid="hold-time">
+              {(hud.currentMs / 1000).toFixed(1)}
+            </div>
+            <div className="hud">
+              <b data-testid="hold-status">{hud.holding ? t('hold.inPosition') : t('hold.getInPosition')}</b>
+              <span>
+                {t('hold.best')} {formatHold(hud.bestMs)}
+              </span>
+              <span>{t('session.fps', { fps: hud.fps })}</span>
+            </div>
+          </>
+        )}
+        {session.phase === 'paused' && <div className="overlay center dim">{t('session.paused')}</div>}
+        {session.phase === 'countdown' && (
+          <div className="overlay center dim">
+            <p>{t('session.countdown')}</p>
+            <p className="countdown" data-testid="countdown">
+              {session.remaining}
+            </p>
+          </div>
+        )}
+        {session.phase === 'rest' && (
+          <div className="overlay center solid">
+            <p>{t('rest.title')}</p>
+            <p className="countdown">{formatDuration(session.remaining * 1000)}</p>
+            <p className="muted">{t('rest.next', { n: session.setNumber })}</p>
+            <button type="button" className="btn ghost" onClick={() => dispatch({ type: 'skipRest', now: performance.now() })}>
+              {t('rest.skip')}
+            </button>
+          </div>
+        )}
+        {session.phase === 'summary' && stats && (
+          <div className="overlay solid">
+            <HoldSummary
+              hold={hold}
+              setNumber={session.setNumber}
+              stats={stats}
+              target={settings.holdTarget}
+              restSeconds={settings.rest}
+              onRest={() => nextSet(true)}
+              onNextNow={() => nextSet(false)}
+              onFinish={onExit}
+            />
+          </div>
+        )}
+      </div>
+
+      {session.phase === 'setup' && (
+        <footer className="session-panel">
+          <p className="muted small">{t(`session.hint.${hold}`)}</p>
+          <ul className="checks">
+            <li className={hud.person ? 'ok' : 'warn'}>{hud.person ? t('session.check.person') : t('session.check.noPerson')}</li>
+            <li className={hud.framing.ok ? 'ok' : 'warn'}>
+              {hud.framing.ok || !hud.person ? t('session.check.parts') : t('session.check.missing', { parts: missing })}
+            </li>
+            <li className={hud.lowLight ? 'warn' : 'ok'}>{hud.lowLight ? t('session.check.lowLight') : t('session.check.light')}</li>
+          </ul>
+          <button type="button" className="btn" disabled={loading || camera.status === 'error'} onClick={start}>
+            {hud.framing.ok ? t('session.ready', { n: settings.countdown }) : t('session.startAnyway', { n: settings.countdown })}
+          </button>
+        </footer>
+      )}
+      {session.phase === 'countdown' && (
+        <footer className="session-panel">
+          <button type="button" className="btn ghost" onClick={() => dispatch({ type: 'cancel' })}>
+            {t('common.cancel')}
+          </button>
+        </footer>
+      )}
+      {timing && (
+        <footer className="session-panel">
+          <ul className="checks criteria" aria-label={t('hold.inPosition')}>
+            {hud.criteria.map((c) => (
+              <li key={c.key} className={c.ok ? 'ok' : 'warn'}>
+                {t(`criterion.${c.key}`)}
+              </li>
+            ))}
+          </ul>
+          <div className="row-between small">
+            <span>{t('hold.target', { time: formatHold(settings.holdTarget * 1000) })}</span>
+            <span>{t('session.setNumber', { n: session.setNumber })}</span>
+          </div>
+          <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
+            <i style={{ width: `${progress}%` }} />
+          </div>
+          <div className="row2">
+            {session.phase === 'active' ? (
+              <button type="button" className="btn ghost" onClick={() => dispatch({ type: 'pause', now: performance.now() })}>
+                {t('session.pause')}
+              </button>
+            ) : (
+              <button type="button" className="btn ghost" onClick={() => dispatch({ type: 'resume', now: performance.now() })}>
+                {t('session.resume')}
+              </button>
+            )}
+            <button type="button" className="btn" onClick={finishSet}>
+              {t('session.finishSet')}
+            </button>
+          </div>
+        </footer>
+      )}
+    </div>
+  )
+}

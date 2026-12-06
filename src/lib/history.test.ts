@@ -66,7 +66,7 @@ describe('aggregations', () => {
   ]
 
   it('totals today per exercise', () => {
-    expect(todayTotals(sets, NOW)).toEqual({ pushup: 38, situp: 0, pullup: 6, jumpingjack: 0 })
+    expect(todayTotals(sets, NOW)).toMatchObject({ pushup: 38, situp: 0, pullup: 6, jumpingjack: 0, lsit: 0, planche: 0 })
   })
 
   it('builds the 7 bars of the current week', () => {
@@ -90,8 +90,48 @@ describe('aggregations', () => {
   })
 
   it('finds the best set of each exercise', () => {
-    expect(records(sets)).toEqual({ pushup: 99, situp: 25, pullup: 6, jumpingjack: 0 })
-    expect(records([])).toEqual({ pushup: 0, situp: 0, pullup: 0, jumpingjack: 0 })
+    expect(records(sets)).toMatchObject({ pushup: 99, situp: 25, pullup: 6, jumpingjack: 0, frontlever: 0 })
+    expect(Object.values(records([])).every((v) => v === 0)).toBe(true)
+    expect(Object.keys(records([]))).toHaveLength(9)
+  })
+})
+
+describe('holds', () => {
+  const sets = [
+    set({ date: at(6, 9), exercise: 'lsit', reps: 2, holdMs: 12_000, avgDepth: null }),
+    set({ date: at(6, 9), exercise: 'lsit', reps: 1, holdMs: 18_000, avgDepth: null }),
+    set({ date: at(5), exercise: 'lsit', reps: 1, holdMs: 25_000, avgDepth: null, sessionId: 'y' }),
+    set({ date: at(6, 10), exercise: 'planche', reps: 3, holdMs: 4_000, avgDepth: null, sessionId: 'p' }),
+    set({ date: at(6, 9), reps: 20 }),
+  ]
+
+  it("today's figure of a hold is its best time, not a sum", () => {
+    const totals = todayTotals(sets, NOW)
+    expect(totals.lsit).toBe(18_000)
+    expect(totals.planche).toBe(4_000)
+    expect(totals.pushup).toBe(20)
+    expect(totals.frontlever).toBe(0)
+  })
+
+  it('holds stay out of the weekly reps chart', () => {
+    expect(weekTotals(sets, NOW)[6].total).toBe(20)
+  })
+
+  it('records the longest hold', () => {
+    expect(records(sets)).toMatchObject({ lsit: 25_000, planche: 4_000, pushup: 20 })
+  })
+
+  it('a hold set without holdMs counts as 0', () => {
+    expect(records([set({ exercise: 'handstand', holdMs: undefined })]).handstand).toBe(0)
+    expect(todayTotals([set({ exercise: 'handstand', holdMs: undefined })], NOW).handstand).toBe(0)
+  })
+
+  it('groups keep the hold time of each set', () => {
+    const groups = groupWorkouts(sets)
+    const lsitToday = groups.find((g) => g.exercise === 'lsit' && g.sessionId === 'a')
+    expect(lsitToday?.holdMs).toEqual([12_000, 18_000])
+    expect(groups.find((g) => g.exercise === 'pushup')?.holdMs).toEqual([])
+    expect(lastWorkout(sets, 'lsit')?.holdMs).toEqual([12_000, 18_000])
   })
 })
 

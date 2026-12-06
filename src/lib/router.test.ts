@@ -12,7 +12,10 @@ describe('hash router', () => {
     ['#/guide', { name: 'guide' }],
     ['#/session/pushup', { name: 'session', exercise: 'pushup' }],
     ['#/session/pullup', { name: 'session', exercise: 'pullup' }],
+    ['#/session/lsit', { name: 'session', exercise: 'lsit' }],
+    ['#/session/humanflag', { name: 'session', exercise: 'humanflag' }],
     ['#/session/squat', { name: 'home' }],
+    ['#/session/toString', { name: 'home' }],
     ['#/session', { name: 'home' }],
     ['#/nope', { name: 'home' }],
   ])('parses "%s"', (hash, route) => {
@@ -25,6 +28,8 @@ describe('hash router', () => {
     { name: 'settings' },
     { name: 'guide' },
     { name: 'session', exercise: 'situp' },
+    { name: 'session', exercise: 'frontlever' },
+    { name: 'session', exercise: 'planche' },
   ])('round-trips %o', (route) => {
     expect(parseRoute(routeToHash(route))).toEqual(route)
   })

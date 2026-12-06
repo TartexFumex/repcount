@@ -38,6 +38,20 @@ describe('History', () => {
     expect(screen.getByText('1 × 25')).toBeInTheDocument()
   })
 
+  it('shows hold times instead of reps for street workout', async () => {
+    await db.sets.bulkAdd([
+      { sessionId: 'h', exercise: 'lsit', date: day(6), reps: 2, rejected: 0, durationMs: 1, avgDepth: null, holdMs: 12_400 },
+      { sessionId: 'h', exercise: 'lsit', date: day(6) + 1, reps: 1, rejected: 0, durationMs: 1, avgDepth: null, holdMs: 65_000 },
+      { sessionId: 'a', exercise: 'pushup', date: day(6), reps: 10, rejected: 0, durationMs: 1, avgDepth: 80 },
+    ])
+    renderWithProviders(<History now={NOW} />)
+    expect(await screen.findByText('12 s + 1:05')).toBeInTheDocument()
+    expect(screen.getByText('Record L-sit : 1:05')).toBeInTheDocument()
+    expect(screen.getByText('Record Pompes : 10 d’affilée')).toBeInTheDocument()
+    // Holds are not reps: the week total only counts the push-ups.
+    expect(screen.getByText('Cette semaine · 10 reps')).toBeInTheDocument()
+  })
+
   it('deletes a workout', async () => {
     await seed()
     renderWithProviders(<History now={NOW} />, { lang: 'en' })

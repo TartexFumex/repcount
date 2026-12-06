@@ -193,3 +193,13 @@ button, input, select { font: inherit; color: inherit; }
 .install h2 { font-size: 17px; margin-bottom: 4px; }
 .install p { margin-bottom: 8px; color: var(--muted); font-size: 14px; }
 .install-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---- Street workout holds ----------------------------------------------- */
+.big-count.idle { color: #dde3ea; opacity: 0.7; }
+.criteria { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 13px; }
+.section-title { margin-top: 8px; }
+.section-title h2 { font-size: 22px; }
+.section-title p { color: var(--muted); font-size: 14px; margin: 2px 0 0; }
+.card-count.time { font-size: 22px; }
+.card-icon.hold-icons { width: auto; padding: 0 8px; display: flex; gap: 4px; }
+.card-icon.hold-icons svg { width: 26px; height: 26px; }

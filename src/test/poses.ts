@@ -215,3 +215,137 @@ export function jumpingJackPose(armElevation: number, feetSpread = 1, opts: Pose
   hide(pose, opts.hide)
   return pose
 }
+
+// ---------------------------------------------------------------------------
+// Street workout holds
+// ---------------------------------------------------------------------------
+
+/** Unit vector at `deg` degrees in image space (0 = right, 90 = DOWN). */
+const dir = (deg: number): Point => ({ x: Math.cos(deg * DEG), y: Math.sin(deg * DEG) })
+
+type HoldPart = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle'
+
+/** Places one side of the body and mirrors it, faintly, on the other side. */
+function sidePose(points: Record<HoldPart, Point>, opts: PoseOptions, defaultAspect = 16 / 9): Landmark[] {
+  const { aspect = defaultAspect, side = 'left', visibility = 0.95 } = opts
+  const pose = emptyPose()
+  const s = SIDES[side]
+  for (const part of Object.keys(points) as HoldPart[]) put(pose, s[part], points[part], aspect, visibility)
+  put(pose, LM.nose, add(points.shoulder, { x: 0, y: -0.06 }), aspect, visibility)
+  addHiddenSide(pose, side)
+  hide(pose, opts.hide)
+  return pose
+}
+
+export interface LsitOptions extends PoseOptions {
+  /** Torso tilt away from vertical, degrees. */
+  torsoTilt?: number
+  /** Legs below the horizontal, degrees (positive = feet lower). */
+  legDrop?: number
+  /** Knee bend, degrees (0 = straight legs). */
+  kneeBend?: number
+  /** Elbow bend, degrees (0 = straight arms). */
+  elbowBend?: number
+}
+
+/** Side view of an L-sit (default: perfect form). */
+export function lsitPose(o: LsitOptions = {}): Landmark[] {
+  const { torsoTilt = 0, legDrop = 0, kneeBend = 0, elbowBend = 0 } = o
+  const shoulder = { x: 0.6, y: 0.35 }
+  const hip = add(shoulder, dir(90 + torsoTilt), 0.25)
+  const knee = add(hip, dir(legDrop), 0.2)
+  const ankle = add(knee, dir(legDrop + kneeBend), 0.2)
+  const elbow = add(shoulder, dir(95), 0.13)
+  const wrist = add(elbow, dir(95 + elbowBend), 0.13)
+  return sidePose({ shoulder, elbow, wrist, hip, knee, ankle }, o)
+}
+
+export interface LeverOptions extends PoseOptions {
+  /** Body tilt from the horizontal, degrees (positive = feet lower). */
+  bodyTilt?: number
+  /** Hip bend (pike), degrees. */
+  hipBend?: number
+  /** Elbow bend, degrees. */
+  elbowBend?: number
+  /** 'above': hanging from a bar (front lever); 'below': hands on the floor (planche). */
+  hands?: 'above' | 'below'
+}
+
+/** Side view of a horizontal body: front lever (hands above) or planche (hands below). */
+export function leverPose(o: LeverOptions = {}): Landmark[] {
+  const { bodyTilt = 0, hipBend = 0, elbowBend = 0, hands = 'above' } = o
+  const shoulder = { x: 0.45, y: 0.5 }
+  const hip = add(shoulder, dir(bodyTilt), 0.3)
+  const knee = add(hip, dir(bodyTilt + hipBend), 0.22)
+  const ankle = add(knee, dir(bodyTilt + hipBend), 0.22)
+  const armDir = hands === 'above' ? -80 : 80
+  const elbow = add(shoulder, dir(armDir), 0.13)
+  const wrist = add(elbow, dir(armDir + (hands === 'above' ? -elbowBend : elbowBend)), 0.13)
+  return sidePose({ shoulder, elbow, wrist, hip, knee, ankle }, o)
+}
+
+export interface HandstandOptions extends PoseOptions {
+  /** Body tilt from vertical, degrees. */
+  bodyTilt?: number
+  /** Hip bend, degrees. */
+  hipBend?: number
+  /** Elbow bend, degrees. */
+  elbowBend?: number
+  /** Feet down instead of up (standing with arms down). */
+  upright?: boolean
+}
+
+/** Side view of a handstand (default: perfect form). */
+export function handstandPose(o: HandstandOptions = {}): Landmark[] {
+  const { bodyTilt = 0, hipBend = 0, elbowBend = 0, upright = false } = o
+  const flip = upright ? -1 : 1
+  const wrist = { x: 0.9, y: upright ? 0.15 : 0.9 }
+  const up = -90 * flip
+  const elbow = add(wrist, dir(up), 0.12)
+  const shoulder = add(elbow, dir(up - elbowBend), 0.12)
+  const hip = add(shoulder, dir(up + bodyTilt), 0.25)
+  const knee = add(hip, dir(up + bodyTilt + hipBend), 0.2)
+  const ankle = add(knee, dir(up + bodyTilt + hipBend), 0.2)
+  return sidePose({ shoulder, elbow, wrist, hip, knee, ankle }, o)
+}
+
+export interface FlagOptions extends PoseOptions {
+  /** Body tilt from the horizontal, degrees (positive = feet lower). */
+  bodyTilt?: number
+  /** Hip bend, degrees. */
+  hipBend?: number
+  /** false: both hands above the shoulders (hanging), not a flag grip. */
+  stacked?: boolean
+}
+
+/** Front view of a human flag on a vertical pole on the left of the frame. */
+export function humanFlagPose(o: FlagOptions = {}): Landmark[] {
+  const { aspect = 16 / 9, visibility = 0.95, bodyTilt = 0, hipBend = 0, stacked = true } = o
+  const pose = emptyPose()
+  const body = dir(bodyTilt)
+  const legs = dir(bodyTilt + hipBend)
+  // Shoulders are stacked vertically (the body is sideways to the camera's
+  // horizontal); the right side is the top one.
+  const shoulders = { left: { x: 0.45, y: 0.5 }, right: { x: 0.45, y: 0.4 } }
+  const wrists = stacked
+    ? { right: { x: 0.3, y: 0.25 }, left: { x: 0.3, y: 0.65 } }
+    : { right: { x: 0.3, y: 0.25 }, left: { x: 0.32, y: 0.3 } }
+  for (const side of ['left', 'right'] as const) {
+    const s = SIDES[side]
+    const shoulder = shoulders[side]
+    const wrist = wrists[side]
+    const elbow = { x: (shoulder.x + wrist.x) / 2, y: (shoulder.y + wrist.y) / 2 }
+    const hip = add(shoulder, body, 0.3)
+    const knee = add(hip, legs, 0.22)
+    const ankle = add(knee, legs, 0.22)
+    put(pose, s.shoulder, shoulder, aspect, visibility)
+    put(pose, s.elbow, elbow, aspect, visibility)
+    put(pose, s.wrist, wrist, aspect, visibility)
+    put(pose, s.hip, hip, aspect, visibility)
+    put(pose, s.knee, knee, aspect, visibility)
+    put(pose, s.ankle, ankle, aspect, visibility)
+  }
+  put(pose, LM.nose, { x: 0.38, y: 0.45 }, aspect, visibility)
+  hide(pose, o.hide)
+  return pose
+}

@@ -6,6 +6,7 @@ import { usePwa } from './hooks/usePwa'
 import { useRoute } from './hooks/useRoute'
 import { SettingsProvider, useSettings } from './hooks/useSettings'
 import { detectLanguage, I18nProvider } from './i18n'
+import { isHold } from './lib/activities'
 import { Guide } from './screens/Guide'
 import { History } from './screens/History'
 import { Home } from './screens/Home'
@@ -14,6 +15,7 @@ import { Settings } from './screens/Settings'
 // The workout screen pulls in MediaPipe (~400 kB of JS): load it on demand so
 // the home screen opens instantly.
 const Session = lazy(() => import('./screens/Session').then((m) => ({ default: m.Session })))
+const HoldSession = lazy(() => import('./screens/HoldSession').then((m) => ({ default: m.HoldSession })))
 
 function Shell() {
   const [route, navigate] = useRoute()
@@ -25,11 +27,16 @@ function Shell() {
     if (route.name === 'guide' && !settings.guideSeen) update({ guideSeen: true })
   }, [route.name, settings.guideSeen, update])
 
-  // The workout screen is full screen, without the tab bar.
+  // Workout screens are full screen, without the tab bar. Holds are timed,
+  // repetition exercises are counted.
   if (route.name === 'session') {
     return (
       <Suspense fallback={<div className="session" aria-busy="true" />}>
-        <Session key={route.exercise} exercise={route.exercise} onExit={() => navigate({ name: 'home' })} />
+        {isHold(route.exercise) ? (
+          <HoldSession key={route.exercise} hold={route.exercise} onExit={() => navigate({ name: 'home' })} />
+        ) : (
+          <Session key={route.exercise} exercise={route.exercise} onExit={() => navigate({ name: 'home' })} />
+        )}
       </Suspense>
     )
   }
