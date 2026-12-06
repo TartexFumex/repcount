@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LM, SIDES } from '../landmarks'
-import { handstandPose, humanFlagPose, jitter, leverPose, lsitPose, seededRandom } from '../../test/poses'
+import { handstandPose, humanFlagPose, jitter, leverPose, lsitPose, plancheStagePose, seededRandom } from '../../test/poses'
 import { HOLD_IDS, HOLDS, isHoldId } from './definitions'
 import type { HoldCheck } from './types'
 
@@ -10,8 +10,8 @@ const failed = (check: HoldCheck | null) => check?.criteria.filter((c) => !c.ok)
 const SIDE_ASPECT = 16 / 9
 
 describe('registry', () => {
-  it('has five holds in display order', () => {
-    expect(HOLD_IDS).toEqual(['lsit', 'handstand', 'frontlever', 'humanflag', 'planche'])
+  it('has seven holds in display order, the planche stages together', () => {
+    expect(HOLD_IDS).toEqual(['lsit', 'handstand', 'frontlever', 'humanflag', 'tuckplanche', 'advtuckplanche', 'planche'])
     expect(Object.keys(HOLDS).toSorted()).toEqual([...HOLD_IDS].toSorted())
     for (const id of HOLD_IDS) expect(HOLDS[id].id).toBe(id)
   })
@@ -142,6 +142,91 @@ describe('planche', () => {
   })
 })
 
+describe('planche stages', () => {
+  const tuck = (o = {}) => plancheStagePose(o)
+  const adv = (o = {}) => plancheStagePose({ hipAngle: 95, kneeAngle: 90, torsoTilt: 0, ...o })
+  const ev = (id: 'tuckplanche' | 'advtuckplanche' | 'planche', pose: ReturnType<typeof tuck>, s: 'easy' | 'normal' | 'strict' = 'normal') =>
+    HOLDS[id].evaluate(pose, SIDE_ASPECT, s)
+
+  it('accepts a clean tuck planche, on both sides', () => {
+    expect(ev('tuckplanche', tuck())?.inPosition).toBe(true)
+    expect(ev('tuckplanche', tuck({ side: 'right' }))?.inPosition).toBe(true)
+    expect(ev('tuckplanche', tuck())?.criteria.map((c) => c.key)).toEqual([
+      'torsoHorizontal',
+      'kneesBent',
+      'feetUp',
+      'armsStraight',
+      'handsBelow',
+    ])
+  })
+
+  it('accepts a clean advanced tuck planche', () => {
+    expect(ev('advtuckplanche', adv())?.inPosition).toBe(true)
+    expect(ev('advtuckplanche', adv())?.criteria.map((c) => c.key)).toEqual([
+      'torsoHorizontal',
+      'hipsOpen',
+      'kneesBent',
+      'feetUp',
+      'armsStraight',
+      'handsBelow',
+    ])
+  })
+
+  it('tells the three stages apart', () => {
+    // Tuck: hips closed, so not an advanced tuck; legs bent, so not a full planche.
+    expect(failed(ev('advtuckplanche', tuck()))).toEqual(['hipsOpen'])
+    expect(ev('planche', tuck())?.inPosition).toBe(false)
+    // Advanced tuck: knees still bent, so not a full planche.
+    expect(ev('planche', adv())?.inPosition).toBe(false)
+    // Full planche: straight legs are not a tuck.
+    const full = leverPose({ hands: 'below' })
+    expect(failed(ev('tuckplanche', full))).toContain('kneesBent')
+    expect(failed(ev('advtuckplanche', full))).toContain('kneesBent')
+    expect(ev('planche', full)?.inPosition).toBe(true)
+  })
+
+  it('a harder advanced tuck also counts as a tuck', () => {
+    expect(ev('tuckplanche', adv())?.inPosition).toBe(true)
+  })
+
+  it.each([
+    ['tuckplanche', { feetDown: true }, 'feetUp'],
+    ['tuckplanche', { torsoTilt: -45 }, 'torsoHorizontal'],
+    ['tuckplanche', { elbowBend: 70 }, 'armsStraight'],
+    ['advtuckplanche', { feetDown: true }, 'feetUp'],
+    ['advtuckplanche', { torsoTilt: -28 }, 'torsoHorizontal'],
+    ['advtuckplanche', { hipAngle: 60 }, 'hipsOpen'],
+    ['advtuckplanche', { elbowBend: 70 }, 'armsStraight'],
+  ] as const)('%s rejects %o (%s)', (id, opts, key) => {
+    const pose = id === 'tuckplanche' ? tuck(opts) : adv(opts)
+    const check = ev(id, pose)
+    expect(check?.inPosition).toBe(false)
+    expect(failed(check)).toContain(key)
+  })
+
+  it('a back tilted by 25° is a tuck, but too much for an advanced tuck', () => {
+    expect(ev('tuckplanche', tuck({ torsoTilt: -25 }))?.inPosition).toBe(true)
+    expect(failed(ev('advtuckplanche', adv({ torsoTilt: -25 })))).toEqual(['torsoHorizontal'])
+  })
+
+  it('strictness moves the advanced tuck hip boundary', () => {
+    const pose = adv({ hipAngle: 72, kneeAngle: 70 })
+    expect(ev('advtuckplanche', pose, 'easy')?.inPosition).toBe(true)
+    expect(ev('advtuckplanche', pose, 'normal')?.inPosition).toBe(false)
+  })
+
+  it('a crouch with bent arms (crow pose) is not a tuck planche', () => {
+    expect(ev('tuckplanche', tuck({ elbowBend: 90, feetDown: true }))?.inPosition).toBe(false)
+  })
+
+  it('needs the knees to be visible', () => {
+    const pose = tuck({ hide: [25, 26] })
+    expect(ev('tuckplanche', pose)).toBeNull()
+    expect(HOLDS.tuckplanche.checkFraming(pose)).toEqual({ ok: false, missing: ['knee'] })
+    expect(HOLDS.advtuckplanche.checkFraming(adv()).ok).toBe(true)
+  })
+})
+
 describe('handstand', () => {
   const ev = (pose = handstandPose(), s: 'easy' | 'normal' | 'strict' = 'normal') =>
     HOLDS.handstand.evaluate(pose, SIDE_ASPECT, s)
@@ -205,6 +290,8 @@ describe('robustness', () => {
     ['lsit', () => lsitPose()],
     ['frontlever', () => leverPose()],
     ['planche', () => leverPose({ hands: 'below' })],
+    ['tuckplanche', () => plancheStagePose()],
+    ['advtuckplanche', () => plancheStagePose({ hipAngle: 95, kneeAngle: 90, torsoTilt: 0 })],
     ['handstand', () => handstandPose()],
     ['humanflag', () => humanFlagPose()],
   ] as const
@@ -224,11 +311,14 @@ describe('robustness', () => {
 
   it('side-view holds do not accept each other (no cross-talk)', () => {
     // The user picks the hold before starting, so only confusions between
-    // side-view holds filmed the same way would matter.
+    // side-view holds filmed the same way would matter. The one intended
+    // overlap: an advanced tuck (harder) also counts as a tuck.
     const sideHolds = HOLD_IDS.filter((id) => HOLDS[id].view === 'side')
     const accepted = (pose: ReturnType<typeof lsitPose>) =>
       sideHolds.filter((id) => HOLDS[id].evaluate(pose, SIDE_ASPECT, 'normal')?.inPosition)
-    for (const [id, make] of cases.filter(([h]) => h !== 'humanflag')) expect(accepted(make())).toEqual([id])
+    for (const [id, make] of cases.filter(([h]) => h !== 'humanflag')) {
+      expect(accepted(make())).toEqual(id === 'advtuckplanche' ? ['tuckplanche', 'advtuckplanche'] : [id])
+    }
   })
 
   it('keeps the nose out of the checks', () => {

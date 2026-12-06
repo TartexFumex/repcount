@@ -58,6 +58,20 @@ export function ExerciseIcon({ id }: { id: ActivityId }) {
           <path d="M6 9h16M9 9v9M7 18h4" />
         </svg>
       )
+    case 'tuckplanche':
+      return (
+        <svg {...common}>
+          <circle cx="4" cy="8" r="2" />
+          <path d="M6 9h8l-4 3h6M9 9v9M7 18h4" />
+        </svg>
+      )
+    case 'advtuckplanche':
+      return (
+        <svg {...common}>
+          <circle cx="4" cy="8" r="2" />
+          <path d="M6 9h10v5h5M9 9v9M7 18h4" />
+        </svg>
+      )
     case 'handstand':
       return (
         <svg {...common}>

@@ -14,6 +14,8 @@ describe('hash router', () => {
     ['#/session/pullup', { name: 'session', exercise: 'pullup' }],
     ['#/session/lsit', { name: 'session', exercise: 'lsit' }],
     ['#/session/humanflag', { name: 'session', exercise: 'humanflag' }],
+    ['#/session/tuckplanche', { name: 'session', exercise: 'tuckplanche' }],
+    ['#/session/advtuckplanche', { name: 'session', exercise: 'advtuckplanche' }],
     ['#/session/squat', { name: 'home' }],
     ['#/session/toString', { name: 'home' }],
     ['#/session', { name: 'home' }],

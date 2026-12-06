@@ -142,6 +142,20 @@ test.describe('RepCount', () => {
     await expect(page.getByTestId('today-lsit')).toHaveText('–')
   })
 
+  test('offers the three planche stages', async ({ page }) => {
+    await presetSettings(page, { countdown: 0 })
+    await page.goto('./')
+    for (const name of ['Planche tuck', 'Planche advanced tuck', 'Planche complète']) {
+      await expect(page.getByText(name, { exact: true })).toBeVisible()
+    }
+    await page.getByRole('button', { name: /Démarrer : Planche advanced tuck/ }).click()
+    await expect(page).toHaveURL(/#\/session\/advtuckplanche$/)
+    await expect(page.getByText(/hanches, genoux et pieds/)).toBeVisible()
+    await expect(page.getByRole('button', { name: /Démarrer quand même|Je suis en place/ })).toBeEnabled({
+      timeout: 60_000,
+    })
+  })
+
   test('imports a history file and shows it', async ({ page }) => {
     await presetSettings(page, {})
     await page.goto('./#/history')

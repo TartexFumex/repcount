@@ -52,6 +52,17 @@ describe('History', () => {
     expect(screen.getByText('Cette semaine · 10 reps')).toBeInTheDocument()
   })
 
+  it('shows a separate record for each planche stage', async () => {
+    await db.sets.bulkAdd([
+      { sessionId: 'p', exercise: 'tuckplanche', date: day(6), reps: 1, rejected: 0, durationMs: 1, avgDepth: null, holdMs: 21_000 },
+      { sessionId: 'p', exercise: 'advtuckplanche', date: day(6), reps: 1, rejected: 0, durationMs: 1, avgDepth: null, holdMs: 7_000 },
+    ])
+    renderWithProviders(<History now={NOW} />)
+    expect(await screen.findByText('Record Planche tuck : 21 s')).toBeInTheDocument()
+    expect(screen.getByText('Record Planche advanced tuck : 7 s')).toBeInTheDocument()
+    expect(screen.queryByText(/Record Planche complète/)).not.toBeInTheDocument()
+  })
+
   it('deletes a workout', async () => {
     await seed()
     renderWithProviders(<History now={NOW} />, { lang: 'en' })

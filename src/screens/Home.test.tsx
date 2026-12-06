@@ -13,13 +13,13 @@ beforeEach(async () => {
 })
 
 describe('Home', () => {
-  it('lists the four exercises and five holds on a fresh install', async () => {
+  it('lists the four exercises and seven holds on a fresh install', async () => {
     renderWithProviders(<Home offlineReady={false} onNavigate={() => {}} now={NOW} />)
     expect(screen.getByRole('heading', { name: "Aujourd'hui" })).toBeInTheDocument()
     for (const name of ['Pompes', 'Abdos', 'Tractions', 'Jumping jacks']) expect(screen.getByText(name)).toBeInTheDocument()
-    expect(screen.getAllByText('Pas encore fait')).toHaveLength(9)
+    expect(screen.getAllByText('Pas encore fait')).toHaveLength(11)
     expect(screen.getByRole('heading', { name: 'Street workout' })).toBeInTheDocument()
-    for (const name of ['L-sit', 'Front lever', 'Planche']) expect(screen.getByText(name)).toBeInTheDocument()
+    for (const name of ['L-sit', 'Front lever', 'Planche tuck', 'Planche advanced tuck', 'Planche complète']) expect(screen.getByText(name)).toBeInTheDocument()
     expect(screen.getByTestId('today-lsit')).toHaveTextContent('–')
     expect(screen.getByText('Préparation du mode hors ligne…')).toBeInTheDocument()
   })
