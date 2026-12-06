@@ -1,5 +1,5 @@
 /** Hand-drawn line icons (inline SVG, no icon font to download). */
-import type { ExerciseId } from '../lib/exercises'
+import type { ActivityId } from '../lib/activities'
 
 const common = {
   width: 24,
@@ -13,7 +13,7 @@ const common = {
   'aria-hidden': true,
 }
 
-export function ExerciseIcon({ id }: { id: ExerciseId }) {
+export function ExerciseIcon({ id }: { id: ActivityId }) {
   switch (id) {
     case 'pushup':
       return (
@@ -34,6 +34,45 @@ export function ExerciseIcon({ id }: { id: ExerciseId }) {
         <svg {...common}>
           <circle cx="12" cy="4.5" r="2" />
           <path d="M12 7v7M12 9l-6-5M12 9l6-5M12 14l-4 7M12 14l4 7" />
+        </svg>
+      )
+    case 'lsit':
+      return (
+        <svg {...common}>
+          <circle cx="7" cy="4" r="2" />
+          <path d="M7 6v8h13M7 9l-3 5v4M7 9l3 5v4M2 18h10" />
+        </svg>
+      )
+    case 'frontlever':
+      return (
+        <svg {...common}>
+          <path d="M2 3h8M6 3v5" />
+          <circle cx="4" cy="10" r="2" />
+          <path d="M6 9h16" />
+        </svg>
+      )
+    case 'planche':
+      return (
+        <svg {...common}>
+          <circle cx="4" cy="8" r="2" />
+          <path d="M6 9h16M9 9v9M7 18h4" />
+        </svg>
+      )
+    case 'handstand':
+      return (
+        <svg {...common}>
+          <path d="M12 2v13" />
+          <circle cx="12" cy="17" r="2" />
+          <path d="M12 13l-4 8M12 13l4 8M5 21h14" />
+        </svg>
+      )
+    case 'humanflag':
+      return (
+        <svg {...common}>
+          <path d="M4 2v20" />
+          <path d="M4 7l5 4M4 15l5-4" />
+          <circle cx="11" cy="11" r="2" />
+          <path d="M13 11h9" />
         </svg>
       )
     case 'pullup':

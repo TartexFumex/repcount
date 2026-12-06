@@ -15,6 +15,8 @@ export interface Settings {
   language: LanguageSetting
   /** Target number of reps per set. */
   target: number
+  /** Target duration of a street workout hold, in seconds. */
+  holdTarget: number
   voice: boolean
   beep: boolean
   vibrate: boolean
@@ -35,6 +37,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   language: 'auto',
   target: 20,
+  holdTarget: 30,
   voice: true,
   beep: true,
   vibrate: true,
@@ -51,6 +54,7 @@ export const DEFAULT_SETTINGS: Settings = {
 /** Allowed ranges for numeric settings. */
 export const LIMITS = {
   target: { min: 1, max: 200 },
+  holdTarget: { min: 5, max: 600 },
   countdown: { min: 0, max: 30 },
   rest: { min: 0, max: 600 },
   installDismissedAt: { min: 0, max: Number.MAX_SAFE_INTEGER },
@@ -78,6 +82,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   return {
     language: oneOf(r.language, ['auto', 'fr', 'en'], d.language),
     target: int(r.target, LIMITS.target, d.target),
+    holdTarget: int(r.holdTarget, LIMITS.holdTarget, d.holdTarget),
     voice: bool(r.voice, d.voice),
     beep: bool(r.beep, d.beep),
     vibrate: bool(r.vibrate, d.vibrate),

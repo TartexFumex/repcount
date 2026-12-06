@@ -123,6 +123,25 @@ test.describe('RepCount', () => {
     })
   })
 
+  test('times a street workout hold with the real model', async ({ page }) => {
+    await presetSettings(page, { countdown: 0 })
+    await page.goto('./')
+    await expect(page.getByRole('heading', { name: 'Street workout' })).toBeVisible()
+    await page.getByRole('button', { name: /Démarrer : L-sit/ }).click()
+    await expect(page).toHaveURL(/#\/session\/lsit$/)
+    const start = page.getByRole('button', { name: /Démarrer quand même|Je suis en place/ })
+    await expect(start).toBeEnabled({ timeout: 60_000 })
+    await start.click()
+    // Nobody is on the fake camera: the clock stays at zero, and the set
+    // ends with an empty summary that is not saved.
+    await expect(page.getByTestId('hold-status')).toHaveText('Mets-toi en position')
+    await expect(page.getByTestId('hold-time')).toHaveText('0.0')
+    await page.getByRole('button', { name: 'Terminer la série' }).click()
+    await expect(page.getByTestId('summary-holds')).toHaveText('0')
+    await page.getByRole('button', { name: 'Terminer la séance' }).click()
+    await expect(page.getByTestId('today-lsit')).toHaveText('–')
+  })
+
   test('imports a history file and shows it', async ({ page }) => {
     await presetSettings(page, {})
     await page.goto('./#/history')

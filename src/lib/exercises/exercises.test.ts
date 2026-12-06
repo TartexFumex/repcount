@@ -19,6 +19,8 @@ describe('exercise registry', () => {
     expect(isExerciseId('pushup')).toBe(true)
     expect(isExerciseId('squat')).toBe(false)
     expect(isExerciseId(undefined)).toBe(false)
+    expect(isExerciseId('toString')).toBe(false)
+    expect(isExerciseId('__proto__')).toBe(false)
     expect(isExerciseId(42)).toBe(false)
   })
 

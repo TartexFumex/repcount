@@ -33,6 +33,16 @@ describe('Settings', () => {
     expect(loadSettings().target).toBe(200)
   })
 
+  it('sets the hold target in seconds', () => {
+    renderWithProviders(<Settings />)
+    const input = screen.getByLabelText('Objectif de maintien (street workout)')
+    expect(input).toHaveValue(30)
+    fireEvent.change(input, { target: { value: '45' } })
+    expect(loadSettings().holdTarget).toBe(45)
+    fireEvent.change(input, { target: { value: '2' } })
+    expect(loadSettings().holdTarget).toBe(5)
+  })
+
   it('changes the strictness and explains it', async () => {
     renderWithProviders(<Settings />, { lang: 'en' })
     await userEvent.click(screen.getByRole('radio', { name: 'Strict' }))

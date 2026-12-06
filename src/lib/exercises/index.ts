@@ -12,7 +12,7 @@ export const EXERCISE_IDS: readonly ExerciseId[] = ['pushup', 'situp', 'pullup',
 
 /** Type guard for values coming from the URL or storage. */
 export function isExerciseId(value: unknown): value is ExerciseId {
-  return typeof value === 'string' && value in EXERCISES
+  return typeof value === 'string' && Object.hasOwn(EXERCISES, value)
 }
 
 /** Angle shown to the user for a signal value of an exercise. */

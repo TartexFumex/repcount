@@ -30,6 +30,16 @@ describe('sanitizeSettings', () => {
   })
 })
 
+describe('holdTarget', () => {
+  it('defaults to 30 seconds and is clamped to 5..600', () => {
+    expect(DEFAULT_SETTINGS.holdTarget).toBe(30)
+    expect(sanitizeSettings({ holdTarget: 1 }).holdTarget).toBe(5)
+    expect(sanitizeSettings({ holdTarget: 5000 }).holdTarget).toBe(600)
+    expect(sanitizeSettings({ holdTarget: 42.4 }).holdTarget).toBe(42)
+    expect(sanitizeSettings({ holdTarget: 'x' }).holdTarget).toBe(30)
+  })
+})
+
 describe('loadSettings / saveSettings', () => {
   it('round-trips through localStorage', () => {
     const custom = { ...DEFAULT_SETTINGS, target: 33, language: 'fr' as const }

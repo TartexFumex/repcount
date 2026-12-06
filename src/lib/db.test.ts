@@ -93,4 +93,24 @@ describe('export format', () => {
     expect(parseSetRecord({ ...sample(), date: Number.NaN })).toBeNull()
     expect(parseSetRecord({ ...sample(), durationMs: -1 })).toBeNull()
   })
+
+  it('accepts street workout holds with their best hold time', () => {
+    const hold = { ...sample(), exercise: 'lsit', reps: 2, avgDepth: null, holdMs: 12_500 }
+    expect(parseSetRecord(hold)).toEqual(hold)
+    expect(parseSetRecord({ ...hold, exercise: 'flagpole' })).toBeNull()
+  })
+
+  it('drops an invalid hold time but keeps the set', () => {
+    for (const holdMs of [-1, Number.NaN, 'long', Infinity]) {
+      const parsed = parseSetRecord({ ...sample(), exercise: 'planche', holdMs })
+      expect(parsed).not.toBeNull()
+      expect(parsed).not.toHaveProperty('holdMs')
+    }
+  })
+
+  it('stores and lists holds', async () => {
+    await addSet(sample({ exercise: 'handstand', holdMs: 30_000 }), database)
+    const [stored] = await listSets(database)
+    expect(stored).toMatchObject({ exercise: 'handstand', holdMs: 30_000 })
+  })
 })

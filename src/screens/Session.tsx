@@ -2,22 +2,20 @@
  * Workout screen: camera + skeleton overlay, setup checks, countdown,
  * live counting, end-of-set summary and rest timer.
  *
- * The heavy lifting happens outside React:
- *  - the frame loop runs in requestVideoFrameCallback (or requestAnimationFrame)
- *    and talks to the pose detector and the SetEngine directly;
- *  - React state is only refreshed about 10 times per second for the HUD,
- *    so the UI stays smooth even on mid-range phones.
+ * The heavy lifting happens outside React: the frame loop (useFrameLoop)
+ * talks to the pose detector and the SetEngine directly, and React state is
+ * only refreshed about 10 times per second for the HUD, so the UI stays
+ * smooth even on mid-range phones.
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { CloseIcon, SwitchCameraIcon } from '../components/Icons'
 import { SetSummary } from '../components/SetSummary'
 import { useCamera } from '../hooks/useCamera'
+import { useFrameLoop, type FrameHandler } from '../hooks/useFrameLoop'
 import { usePoseDetector } from '../hooks/usePoseDetector'
 import { useSettings } from '../hooks/useSettings'
 import { useI18n } from '../i18n'
-import { averageLuminance, LOW_LIGHT_THRESHOLD } from '../lib/camera'
 import { addSet } from '../lib/db'
-import { drawSkeleton } from '../lib/draw'
 import { displayAngle, EXERCISES, type ExerciseId, type FramingCheck } from '../lib/exercises'
 import { beep, keepScreenOn, speak, unlockAudio, vibrate } from '../lib/feedback'
 import { loadPoseDetector } from '../lib/pose'
@@ -108,84 +106,35 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
   }, [onEvent])
 
   // ---- Frame loop: detect, measure, count, draw -----------------------------
-  const detector = pose.detector
-  const videoRef = camera.videoRef
-  useEffect(() => {
-    const video = videoRef.current
-    const canvas = canvasRef.current
-    if (camera.status !== 'ready' || !detector || !video || !canvas) return
-    const ctx = canvas.getContext('2d')
-    // Tiny canvas used once per second to estimate the brightness.
-    const probe = document.createElement('canvas')
-    probe.width = 32
-    probe.height = 18
-    const probeCtx = probe.getContext('2d', { willReadFrequently: true })
-
-    let stopped = false
-    let handle = 0
-    let frames = 0
-    let fpsWindowStart = performance.now()
-    let fps = 0
-    let lastHud = 0
-    let lastProbe = 0
-    let lowLight = false
-    const useVideoFrames = 'requestVideoFrameCallback' in video
-
-    const step = () => {
-      if (stopped) return
-      const now = performance.now()
-      if (video.videoWidth > 0 && video.videoHeight > 0) {
-        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-          canvas.width = video.videoWidth
-          canvas.height = video.videoHeight
-        }
-        let landmarks = null
-        try {
-          landmarks = detector.detect(video, now)
-        } catch (e) {
-          console.warn('Pose detection failed on a frame', e)
-        }
-        const counting = phaseRef.current === 'active'
-        const result = engine.process(landmarks, now, video.videoWidth / video.videoHeight, counting)
-        if (ctx) drawSkeleton(ctx, landmarks)
-        if (result.event) onEventRef.current(result.event)
-
-        frames += 1
-        if (now - fpsWindowStart >= 1000) {
-          fps = Math.round((frames * 1000) / (now - fpsWindowStart))
-          frames = 0
-          fpsWindowStart = now
-        }
-        if (probeCtx && now - lastProbe >= 1000) {
-          lastProbe = now
-          probeCtx.drawImage(video, 0, 0, probe.width, probe.height)
-          lowLight = averageLuminance(probeCtx.getImageData(0, 0, probe.width, probe.height).data) < LOW_LIGHT_THRESHOLD
-        }
-        if (result.event || now - lastHud >= 100) {
-          lastHud = now
-          setHud({
-            reps: result.reps,
-            value: result.smoothedValue,
-            phase: result.phase,
-            framing: result.framing,
-            person: result.personDetected,
-            fps,
-            lowLight,
-          })
-        }
+  // The HUD state is only refreshed ~10 times per second to keep React light.
+  const lastHud = useRef(0)
+  const onFrame = useCallback<FrameHandler>(
+    (landmarks, now, aspect, stats) => {
+      const counting = phaseRef.current === 'active'
+      const result = engine.process(landmarks, now, aspect, counting)
+      if (result.event) onEventRef.current(result.event)
+      if (result.event || now - lastHud.current >= 100) {
+        lastHud.current = now
+        setHud({
+          reps: result.reps,
+          value: result.smoothedValue,
+          phase: result.phase,
+          framing: result.framing,
+          person: result.personDetected,
+          fps: stats.fps,
+          lowLight: stats.lowLight,
+        })
       }
-      schedule()
-    }
-    const schedule = () => {
-      handle = useVideoFrames ? video.requestVideoFrameCallback(step) : requestAnimationFrame(step)
-    }
-    schedule()
-    return () => {
-      stopped = true
-      if (useVideoFrames) video.cancelVideoFrameCallback(handle)
-      else cancelAnimationFrame(handle)
-    }
-  }, [camera.status, detector, engine, videoRef])
+    },
+    [engine],
+  )
+  useFrameLoop({
+    videoRef: camera.videoRef,
+    canvasRef,
+    ready: camera.status === 'ready',
+    detector: pose.detector,
+    onFrame,
+  })
 
   // ---- One-second ticker for the countdown and the rest ---------------------
   const ticking = session.phase === 'countdown' || session.phase === 'rest'

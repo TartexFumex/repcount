@@ -13,11 +13,14 @@ beforeEach(async () => {
 })
 
 describe('Home', () => {
-  it('lists the four exercises with zero reps on a fresh install', async () => {
+  it('lists the four exercises and five holds on a fresh install', async () => {
     renderWithProviders(<Home offlineReady={false} onNavigate={() => {}} now={NOW} />)
     expect(screen.getByRole('heading', { name: "Aujourd'hui" })).toBeInTheDocument()
     for (const name of ['Pompes', 'Abdos', 'Tractions', 'Jumping jacks']) expect(screen.getByText(name)).toBeInTheDocument()
-    expect(screen.getAllByText('Pas encore fait')).toHaveLength(4)
+    expect(screen.getAllByText('Pas encore fait')).toHaveLength(9)
+    expect(screen.getByRole('heading', { name: 'Street workout' })).toBeInTheDocument()
+    for (const name of ['L-sit', 'Front lever', 'Planche']) expect(screen.getByText(name)).toBeInTheDocument()
+    expect(screen.getByTestId('today-lsit')).toHaveTextContent('–')
     expect(screen.getByText('Préparation du mode hors ligne…')).toBeInTheDocument()
   })
 
@@ -66,5 +69,25 @@ describe('Home', () => {
   it('hides the guide invitation once seen', () => {
     renderWithProviders(<Home offlineReady onNavigate={() => {}} now={NOW} />, { settings: { guideSeen: true } })
     expect(screen.queryByText(/Première fois/)).not.toBeInTheDocument()
+  })
+
+  it("shows today's best hold time and the last hold", async () => {
+    await db.sets.bulkAdd([
+      { sessionId: 'a', exercise: 'lsit', date: day(6), reps: 2, rejected: 0, durationMs: 1, avgDepth: null, holdMs: 18_300 },
+      { sessionId: 'a', exercise: 'lsit', date: day(6), reps: 1, rejected: 0, durationMs: 1, avgDepth: null, holdMs: 9_000 },
+      { sessionId: 'b', exercise: 'handstand', date: day(5), reps: 1, rejected: 0, durationMs: 1, avgDepth: null, holdMs: 65_000 },
+    ])
+    renderWithProviders(<Home offlineReady onNavigate={() => {}} now={NOW} />)
+    expect(await screen.findByText("Meilleur : 18 s, aujourd'hui")).toBeInTheDocument()
+    expect(screen.getByTestId('today-lsit')).toHaveTextContent('18 s')
+    expect(screen.getByTestId('today-handstand')).toHaveTextContent('–')
+    expect(screen.getByText('Meilleur : 1:05, hier')).toBeInTheDocument()
+  })
+
+  it('starts a hold from its card', async () => {
+    const onNavigate = vi.fn()
+    renderWithProviders(<Home offlineReady onNavigate={onNavigate} now={NOW} />, { lang: 'en' })
+    await userEvent.click(screen.getByRole('button', { name: /Front lever/ }))
+    expect(onNavigate).toHaveBeenCalledWith({ name: 'session', exercise: 'frontlever' })
   })
 })
