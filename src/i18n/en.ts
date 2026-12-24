@@ -64,6 +64,7 @@ export const en = {
   'session.resume': 'Resume',
   'session.finishSet': 'Finish set',
   'session.paused': 'Paused',
+  'session.autoFinish': 'Set ends in {n} s',
   'session.phase.rest': 'Up',
   'session.phase.down': 'Down',
   'session.signal.elbow': 'elbow {deg}°',
@@ -178,6 +179,7 @@ export const en = {
   'settings.camera.environment': 'Back',
   'settings.countdown': 'Countdown before a set',
   'settings.rest': 'Rest between sets',
+  'settings.autoFinish': 'End the set after inactivity (in s, 0 = never)',
   'settings.seconds': '{n} s',
   'settings.reset': 'Restore default settings',
   'settings.offline': 'The app and the AI model are stored on the phone: everything works in airplane mode.',
@@ -194,6 +196,13 @@ export const en = {
 
   'speech.go': 'Go',
   'speech.target': 'Target reached',
+  'speech.setDone': 'Set finished',
+  'speech.reject.pushup': 'Lower',
+  'speech.reject.situp': 'Come up more',
+  'speech.reject.pullup': 'Higher',
+  'speech.reject.jumpingjack': 'Wider',
+  'speech.reject.form': 'Keep your body straight',
+  'speech.reject.tooFast': 'Slower',
 
   'speech.holdEnd': '{n} seconds',
   'guide.title': 'Setup guide',
@@ -220,7 +229,7 @@ export const en = {
   'guide.flow.1': 'Choose an exercise on the Workout tab.',
   'guide.flow.2': 'Check the green ticks: body detected, joints visible, enough light.',
   'guide.flow.3': 'Tap "I\'m in position", get into place during the countdown.',
-  'guide.flow.4': 'Each rep is counted with a beep and spoken aloud. Tap "Finish set" when done.',
+  'guide.flow.4': 'Each rep is counted with a beep and spoken aloud; if a rep is rejected, the voice says what to correct. The set ends by itself after 10 s without a counted rep (adjustable in the settings), or when you tap "Finish set".',
   'guide.privacy.title': 'Privacy',
   'guide.privacy.body': 'Video never leaves the phone and is never recorded. Your history is stored in the browser of this phone only.',
 } as const

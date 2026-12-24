@@ -12,6 +12,8 @@
  *   first frame in position.
  * - Short detection losses (≤ `graceMs`) do not break a hold: pose
  *   estimation sometimes misses a frame.
+ * - A longer gap without any frame at all (app in the background) ends the
+ *   hold: nobody knows what happened meanwhile.
  * - Holds shorter than `minHoldMs` are discarded.
  */
 
@@ -22,6 +24,12 @@ export interface HoldTimerOptions {
 }
 
 export const DEFAULT_HOLD_OPTIONS: HoldTimerOptions = { confirmMs: 500, graceMs: 400, minHoldMs: 1000 }
+
+/**
+ * Longest accepted time between two frames. Larger than `graceMs` so that a
+ * slow phone (a few frames per second) can still time holds.
+ */
+export const MAX_FRAME_GAP_MS = 1000
 
 /** A finished hold. */
 export interface HoldEvent {
@@ -61,14 +69,16 @@ export class HoldTimer {
 
   /** Feeds one frame. Returns a HoldEvent when a hold just ended. */
   update(t: number, inPosition: boolean): HoldEvent | null {
-    this.lastT = t
     const { confirmMs, graceMs } = this.options
+    // No frame for too long: end the hold where it was last seen.
+    const interrupted = this.candidateStart !== null && t - this.lastT > MAX_FRAME_GAP_MS ? this.stop() : null
+    this.lastT = t
 
     if (inPosition) {
       if (this.candidateStart === null) this.candidateStart = t
       this.lastInPosition = t
       if (this.holdStart === null && t - this.candidateStart >= confirmMs) this.holdStart = this.candidateStart
-      return null
+      return interrupted
     }
 
     // Out of position: tolerate a short loss, then close the hold.
@@ -78,7 +88,7 @@ export class HoldTimer {
       this.holdStart = null
       return event
     }
-    return null
+    return interrupted
   }
 
   /** Ends the set: closes the hold in progress, if any. */

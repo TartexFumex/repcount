@@ -28,6 +28,8 @@ export interface Settings {
   countdown: number
   /** Seconds of rest between two sets. */
   rest: number
+  /** Seconds without activity before a set ends by itself, 0 = never. */
+  autoFinish: number
   /** Whether the setup guide banner was dismissed / the guide was opened. */
   guideSeen: boolean
   /** When the "install the app" banner was last dismissed (epoch ms, 0 = never). */
@@ -47,6 +49,7 @@ export const DEFAULT_SETTINGS: Settings = {
   facingMode: 'user',
   countdown: 5,
   rest: 90,
+  autoFinish: 10,
   guideSeen: false,
   installDismissedAt: 0,
 }
@@ -57,6 +60,7 @@ export const LIMITS = {
   holdTarget: { min: 5, max: 600 },
   countdown: { min: 0, max: 30 },
   rest: { min: 0, max: 600 },
+  autoFinish: { min: 0, max: 60 },
   installDismissedAt: { min: 0, max: Number.MAX_SAFE_INTEGER },
 } as const
 
@@ -92,6 +96,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     facingMode: oneOf(r.facingMode, ['user', 'environment'], d.facingMode),
     countdown: int(r.countdown, LIMITS.countdown, d.countdown),
     rest: int(r.rest, LIMITS.rest, d.rest),
+    autoFinish: int(r.autoFinish, LIMITS.autoFinish, d.autoFinish),
     guideSeen: bool(r.guideSeen, d.guideSeen),
     installDismissedAt: int(r.installDismissedAt, LIMITS.installDismissedAt, d.installDismissedAt),
   }

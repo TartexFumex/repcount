@@ -40,6 +40,13 @@ export const DEFAULT_THRESHOLDS: CounterThresholds = {
   minRepMs: 400,
 }
 
+/**
+ * Bad posture must last at least this long to reject a repetition. Pose
+ * estimation sometimes misplaces a joint on a frame or two; a real sagging
+ * back lasts for most of the movement.
+ */
+export const FORM_GRACE_MS = 200
+
 /** One measurement fed to the counter. */
 export interface CounterSample {
   /** Timestamp in milliseconds. */
@@ -53,8 +60,8 @@ export interface CounterSample {
   peakOk?: boolean
   /**
    * Whether the body posture is acceptable on this frame (e.g. straight body
-   * during a push-up). A single bad frame during a rep rejects the rep.
-   * Defaults to true when omitted.
+   * during a push-up). The rep is rejected when it stays bad for
+   * FORM_GRACE_MS in a row. Defaults to true when omitted.
    */
   formOk?: boolean
 }
@@ -88,6 +95,8 @@ export class RepCounter {
   private attemptStart = 0
   private attemptMin = Number.POSITIVE_INFINITY
   private formFailed = false
+  /** Start of the current run of bad-posture frames, null when it is good. */
+  private badFormSince: number | null = null
   private readonly history: RepEvent[] = []
 
   constructor(thresholds: Partial<CounterThresholds> = {}) {
@@ -135,7 +144,9 @@ export class RepCounter {
           this.phase = 'descending'
           this.attemptStart = t
           this.attemptMin = value
-          this.formFailed = !formOk
+          this.formFailed = false
+          this.badFormSince = null
+          this.trackForm(formOk, t)
           if (value < peakBelow && peakOk) this.phase = 'peak'
         }
         return null
@@ -143,13 +154,23 @@ export class RepCounter {
       case 'descending':
       case 'peak':
         this.attemptMin = Math.min(this.attemptMin, value)
-        if (!formOk) this.formFailed = true
+        this.trackForm(formOk, t)
         if (this.phase === 'descending' && value < peakBelow && peakOk) {
           this.phase = 'peak'
         }
         if (value > restAbove) return this.finishAttempt(t)
         return null
     }
+  }
+
+  /** Marks the attempt as failed once the posture has been bad for long enough. */
+  private trackForm(formOk: boolean, t: number): void {
+    if (formOk) {
+      this.badFormSince = null
+      return
+    }
+    this.badFormSince ??= t
+    if (t - this.badFormSince >= FORM_GRACE_MS) this.formFailed = true
   }
 
   /** Closes the current attempt and decides whether it counts. */
@@ -170,10 +191,16 @@ export class RepCounter {
       t,
     }
     this.history.push(event)
+    this.abortAttempt()
+    return event
+  }
+
+  /** Forgets the attempt in progress, if any, without counting or rejecting it. */
+  abortAttempt(): void {
     this.phase = 'rest'
     this.attemptMin = Number.POSITIVE_INFINITY
     this.formFailed = false
-    return event
+    this.badFormSince = null
   }
 
   /** Changes the thresholds without losing the count (e.g. settings change). */
@@ -183,10 +210,8 @@ export class RepCounter {
 
   /** Back to zero, e.g. when a new set starts. */
   reset(): void {
-    this.phase = 'rest'
+    this.abortAttempt()
     this.count = 0
-    this.attemptMin = Number.POSITIVE_INFINITY
-    this.formFailed = false
     this.history.length = 0
   }
 }

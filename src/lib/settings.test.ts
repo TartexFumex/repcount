@@ -40,6 +40,14 @@ describe('holdTarget', () => {
   })
 })
 
+describe('autoFinish', () => {
+  it('defaults to 10 seconds, accepts 0 (never) and is clamped to 60', () => {
+    expect(sanitizeSettings({}).autoFinish).toBe(10)
+    expect(sanitizeSettings({ autoFinish: 0 }).autoFinish).toBe(0)
+    expect(sanitizeSettings({ autoFinish: 500 }).autoFinish).toBe(60)
+  })
+})
+
 describe('loadSettings / saveSettings', () => {
   it('round-trips through localStorage', () => {
     const custom = { ...DEFAULT_SETTINGS, target: 33, language: 'fr' as const }

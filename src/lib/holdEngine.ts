@@ -29,17 +29,18 @@ export class HoldEngine {
   }
 
   /**
-   * @param timing false during setup/countdown: evaluate but do not time
+   * @param timing false during setup/countdown/pause: evaluate but do not
+   *   time. A hold in progress is closed, so a pause is never part of it.
    */
   process(landmarks: readonly Landmark[] | null, t: number, aspect: number, timing = true): HoldFrameResult {
     const hold = HOLDS[this.holdId]
     if (!landmarks || landmarks.length === 0) {
-      const event = timing ? this.timer.update(t, false) : null
+      const event = timing ? this.timer.update(t, false) : this.timer.stop()
       return { personDetected: false, framing: { ok: false, missing: [] }, check: null, event, timer: this.timer.state }
     }
     const framing = hold.checkFraming(landmarks)
     const check = hold.evaluate(landmarks, aspect, this.strictness)
-    const event = timing ? this.timer.update(t, check?.inPosition ?? false) : null
+    const event = timing ? this.timer.update(t, check?.inPosition ?? false) : this.timer.stop()
     return { personDetected: true, framing, check, event, timer: this.timer.state }
   }
 

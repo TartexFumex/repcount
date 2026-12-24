@@ -53,6 +53,21 @@ describe('HoldEngine', () => {
     expect(run(engine, 3033, 500, null, false).event).toBeNull()
   })
 
+  it.each([
+    ['still in position', lsitPose()],
+    ['out of the frame', null],
+  ])('does not time a pause (%s)', (_name, posePaused) => {
+    const engine = new HoldEngine('lsit')
+    run(engine, 0, 3000, lsitPose())
+    const paused = engine.process(posePaused, 3033, ASPECT, false)
+    expect(paused.event?.durationMs).toBeGreaterThan(2900)
+    expect(paused.timer.holding).toBe(false)
+    run(engine, 3066, 60_000, posePaused, false)
+    const back = run(engine, 63_100, 2000, lsitPose())
+    expect(back.timer.currentMs).toBeLessThan(2100)
+    expect(back.timer.bestMs).toBeLessThan(3100)
+  })
+
   it('strictness can be changed live', () => {
     const engine = new HoldEngine('lsit', 'normal')
     const pose = lsitPose({ legDrop: 24 })
