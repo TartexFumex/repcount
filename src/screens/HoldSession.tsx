@@ -5,6 +5,7 @@
  * the criteria are listed live so the user knows what to correct.
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { Bib } from '../components/Bib'
 import { HoldSummary, type HoldSetStats } from '../components/HoldSummary'
 import { CloseIcon, SwitchCameraIcon } from '../components/Icons'
 import { useCamera } from '../hooks/useCamera'
@@ -238,29 +239,39 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
   const loading = camera.status === 'starting' || (camera.status === 'ready' && pose.status === 'loading')
   const timing = session.phase === 'active' || session.phase === 'paused'
   const missing = hud.framing.missing.map((p) => t(`part.${p}`)).join(', ')
+  const clock = (hud.currentMs / 1000).toFixed(1)
   const progress = Math.min(100, (hud.bestMs / (settings.holdTarget * 1000)) * 100)
+
+  // The title band of the bib replaces the camera bar's title once the set runs.
+  const framing = session.phase === 'setup' || session.phase === 'countdown'
 
   return (
     <div className="session">
-      <header className="session-bar">
-        <button type="button" className="icon-btn" aria-label={t('common.back')} onClick={onExit}>
-          <CloseIcon />
-        </button>
-        <div className="session-title">
-          <b>{t(`exercise.${hold}`)}</b>
-          <span>
-            {t('session.setNumber', { n: session.setNumber })} · {t(definition.view === 'side' ? 'view.side' : 'view.front')}
-          </span>
-        </div>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label={t('session.switchCamera')}
-          onClick={() => setFacing((f) => (f === 'user' ? 'environment' : 'user'))}
-        >
-          <SwitchCameraIcon />
-        </button>
-      </header>
+      {session.phase !== 'summary' && (
+        <header className="session-bar">
+          <button type="button" className="icon-btn" aria-label={t('common.back')} onClick={onExit}>
+            <CloseIcon />
+          </button>
+          {framing && (
+            <div className="session-title">
+              <b>{t(`exercise.${hold}`)}</b>
+              <span>
+                {t('session.setNumber', { n: session.setNumber })} · {t(definition.view === 'side' ? 'view.side' : 'view.front')}
+              </span>
+            </div>
+          )}
+          {session.phase !== 'rest' && (
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={t('session.switchCamera')}
+              onClick={() => setFacing((f) => (f === 'user' ? 'environment' : 'user'))}
+            >
+              <SwitchCameraIcon />
+            </button>
+          )}
+        </header>
+      )}
 
       <div className="stage">
         <video ref={camera.videoRef} className={mirror} playsInline muted />
@@ -289,20 +300,7 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
           </div>
         )}
 
-        {timing && (
-          <>
-            <div className={hud.holding ? 'big-count' : 'big-count idle'} aria-live="off" data-testid="hold-time">
-              {(hud.currentMs / 1000).toFixed(1)}
-            </div>
-            <div className="hud">
-              <b data-testid="hold-status">{hud.holding ? t('hold.inPosition') : t('hold.getInPosition')}</b>
-              <span>
-                {t('hold.best')} {formatHold(hud.bestMs)}
-              </span>
-              <span>{t('session.fps', { fps: hud.fps })}</span>
-            </div>
-          </>
-        )}
+        {timing && <p className="fps">{t('session.fps', { fps: hud.fps })}</p>}
         {session.phase === 'active' && hud.endsIn !== null && (
           <p className="ending" role="status">
             {t('session.autoFinish', { n: hud.endsIn })}
@@ -366,21 +364,29 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
         </footer>
       )}
       {timing && (
-        <footer className="session-panel">
-          <ul className="checks criteria" aria-label={t('hold.inPosition')}>
-            {hud.criteria.map((c) => (
-              <li key={c.key} className={c.ok ? 'ok' : 'warn'}>
-                {t(`criterion.${c.key}`)}
-              </li>
-            ))}
-          </ul>
-          <div className="row-between small">
-            <span>{t('hold.target', { time: formatHold(settings.holdTarget * 1000) })}</span>
-            <span>{t('session.setNumber', { n: session.setNumber })}</span>
-          </div>
-          <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
-            <i style={{ width: `${progress}%` }} />
-          </div>
+        <footer className="session-panel counting">
+          <Bib title={t('summary.title', { n: session.setNumber, exercise: t(`exercise.${hold}`) })}>
+            <div className={hud.holding ? 'big-count' : 'big-count idle'} data-len={clock.length} aria-live="off" data-testid="hold-time">
+              {clock}
+            </div>
+            <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
+              <i style={{ width: `${progress}%` }} />
+            </div>
+            <div className="row-between">
+              <b data-testid="hold-status">{hud.holding ? t('hold.inPosition') : t('hold.getInPosition')}</b>
+              <span>{t('hold.target', { time: formatHold(settings.holdTarget * 1000) })}</span>
+            </div>
+            <p className="muted small">
+              {t('hold.best')} {formatHold(hud.bestMs)}
+            </p>
+            <ul className="checks criteria" aria-label={t('hold.inPosition')}>
+              {hud.criteria.map((c) => (
+                <li key={c.key} className={c.ok ? 'ok' : 'warn'}>
+                  {t(`criterion.${c.key}`)}
+                </li>
+              ))}
+            </ul>
+          </Bib>
           <div className="row2">
             {session.phase === 'active' ? (
               <button type="button" className="btn ghost" onClick={() => dispatch({ type: 'pause', now: performance.now() })}>

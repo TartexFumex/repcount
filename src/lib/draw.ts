@@ -8,7 +8,7 @@ export interface SkeletonStyle {
   highlight: string
 }
 
-export const DEFAULT_SKELETON_STYLE: SkeletonStyle = { line: '#2fe39a', joint: '#ffffff', highlight: '#e4432d' }
+export const DEFAULT_SKELETON_STYLE: SkeletonStyle = { line: '#ffd21f', joint: '#ffffff', highlight: '#e4432d' }
 
 /**
  * Clears the canvas and draws the skeleton. The canvas has the same pixel

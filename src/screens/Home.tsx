@@ -7,9 +7,9 @@ import { useInstallPrompt } from '../hooks/useInstallPrompt'
 import { useSettings } from '../hooks/useSettings'
 import { useI18n } from '../i18n'
 import { listSets } from '../lib/db'
-import { formatHold, HOLD_IDS, type ActivityId } from '../lib/activities'
+import { formatHold, HOLD_IDS, isHold, type ActivityId } from '../lib/activities'
 import { EXERCISE_IDS } from '../lib/exercises'
-import { formatSets, lastWorkout, relativeDay, todayTotals } from '../lib/history'
+import { formatSets, lastActivity, lastWorkout, relativeDay, todayTotals } from '../lib/history'
 import type { Route } from '../lib/router'
 
 interface Props {
@@ -40,26 +40,32 @@ export function Home({ offlineReady, onNavigate, now: fixedNow }: Props) {
     return t('home.last', { sets: formatSets(last.reps), when })
   }
 
-  /** One home card; counted exercises show today's reps, holds today's best time. */
-  const card = (id: ActivityId, hold: boolean) => (
+  const value = (id: ActivityId) => {
+    if (!isHold(id)) return String(totals[id])
+    return totals[id] > 0 ? formatHold(totals[id]) : '–'
+  }
+
+  // The last activity done is the one most likely to be started again: it gets the big bib.
+  const hero = lastActivity(sets) ?? EXERCISE_IDS[0]
+
+  /** Small bib: counted exercises show today's reps, holds today's best time. */
+  const mini = (id: ActivityId) => (
     <li key={id}>
       <button
         type="button"
-        className="card"
+        className="mini"
         aria-label={t('home.start', { exercise: t(`exercise.${id}`) })}
         onClick={() => onNavigate({ name: 'session', exercise: id })}
       >
         <ExerciseFigure id={id} />
-        <span className="card-text">
-          <b>{t(`exercise.${id}`)}</b>
-          <small>{lastLabel(id, hold)}</small>
+        <span className="mini-count" data-testid={`today-${id}`}>
+          {value(id)}
         </span>
-        <span className={hold ? 'card-count time' : 'card-count'} data-testid={`today-${id}`}>
-          {hold ? (totals[id] > 0 ? formatHold(totals[id]) : '–') : totals[id]}
-        </span>
+        <span className="mini-name">{t(`exercise.${id}`)}</span>
       </button>
     </li>
   )
+  const exercises = EXERCISE_IDS.filter((id) => id !== hero)
 
   return (
     <main className="screen">
@@ -88,12 +94,28 @@ export function Home({ offlineReady, onNavigate, now: fixedNow }: Props) {
         </div>
       )}
 
-      <ul className="cards">{EXERCISE_IDS.map((id) => card(id, false))}</ul>
+      <button
+        type="button"
+        className="bib hero"
+        aria-label={t('home.start', { exercise: t(`exercise.${hero}`) })}
+        onClick={() => onNavigate({ name: 'session', exercise: hero })}
+      >
+        <span className="bib-band">{t(`exercise.${hero}`)}</span>
+        <span className="hero-main">
+          <span className="hero-count" data-len={value(hero).length} data-testid={`today-${hero}`}>
+            {value(hero)}
+          </span>
+          <ExerciseFigure id={hero} />
+        </span>
+        <span className="hero-last">{lastLabel(hero, isHold(hero))}</span>
+        <span className="btn">{t('home.go')}</span>
+      </button>
+
+      <ul className={exercises.length === 3 ? 'minis' : 'minis even'}>{exercises.map(mini)}</ul>
 
       <h2 className="section-title">{t('home.holdsTitle')}</h2>
-      <p className="muted small">{t('home.holdsSubtitle')}</p>
-      <ul className="cards" data-testid="hold-cards">
-        {HOLD_IDS.map((id) => card(id, true))}
+      <ul className="minis scroll" data-testid="hold-cards">
+        {HOLD_IDS.filter((id) => id !== hero).map(mini)}
       </ul>
     </main>
   )

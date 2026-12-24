@@ -1,10 +1,12 @@
 /** History screen: weekly chart, records, past workouts, export / import. */
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState } from 'react'
+import { ExerciseFigure } from '../components/ExerciseFigure'
+import { TrashIcon } from '../components/Icons'
 import { useI18n } from '../i18n'
 import { buildExport, db, importSets, listSets, parseExport } from '../lib/db'
 import { ACTIVITY_IDS, formatHold, isHold } from '../lib/activities'
-import { formatSets, groupWorkouts, records, relativeDay, weekTotals } from '../lib/history'
+import { formatSets, groupByDay, groupWorkouts, records, relativeDay, weekTotals } from '../lib/history'
 
 export function History({ now: fixedNow }: { now?: number }) {
   // The clock is read once per mount; tests can pin it.
@@ -18,7 +20,7 @@ export function History({ now: fixedNow }: { now?: number }) {
   const weekTotal = week.reduce((sum, d) => sum + d.total, 0)
   const max = Math.max(1, ...week.map((d) => d.total))
   const best = records(sets)
-  const groups = groupWorkouts(sets)
+  const days = groupByDay(groupWorkouts(sets))
 
   const dayLabel = (date: number) => {
     const rel = relativeDay(date, now)
@@ -50,7 +52,9 @@ export function History({ now: fixedNow }: { now?: number }) {
       <header className="screen-head">
         <h1>{t('history.title')}</h1>
       </header>
-      <p className="muted">{tn('history.week', weekTotal)}</p>
+      <p className="week-total">
+        <b data-testid="week-total">{weekTotal}</b> {tn('history.weekLabel', weekTotal)}
+      </p>
 
       <div className="week" role="img" aria-label={tn('history.week', weekTotal)}>
         {week.map((d) => (
@@ -66,36 +70,45 @@ export function History({ now: fixedNow }: { now?: number }) {
         <p className="empty">{t('history.empty')}</p>
       ) : (
         <>
-          <ul className="records">
-            {ACTIVITY_IDS.filter((id) => best[id] > 0).map((id) => (
-              <li key={id}>
-                {isHold(id)
-                  ? t('history.recordHold', { exercise: t(`exercise.${id}`), time: formatHold(best[id]) })
-                  : t('history.record', { exercise: t(`exercise.${id}`), n: best[id] })}
-              </li>
-            ))}
-          </ul>
-          <ul className="list">
-            {groups.map((g) => (
-              <li key={`${g.sessionId}-${g.exercise}`}>
-                <span>
-                  <b>{t(`exercise.${g.exercise}`)}</b>
-                  <small>{dayLabel(g.date)}</small>
-                </span>
-                <span className="list-value">
-                  {isHold(g.exercise) ? g.holdMs.map(formatHold).join(' + ') : formatSets(g.reps)}
-                </span>
-                <button
-                  type="button"
-                  className="btn small ghost"
-                  aria-label={`${t('history.delete')} ${t(`exercise.${g.exercise}`)} ${dayLabel(g.date)}`}
-                  onClick={() => void db.sets.bulkDelete(g.ids)}
-                >
-                  {t('history.delete')}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <section className="sheet">
+            <h2>{t('history.records')}</h2>
+            <ul className="list" data-testid="records">
+              {ACTIVITY_IDS.filter((id) => best[id] > 0).map((id) => (
+                <li key={id}>
+                  <ExerciseFigure id={id} />
+                  <span>
+                    <b>{t(`exercise.${id}`)}</b>
+                    {!isHold(id) && <small>{t('history.inARow')}</small>}
+                  </span>
+                  <span className="list-value">{isHold(id) ? formatHold(best[id]) : best[id]}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+          {days.map(({ day, groups }) => (
+            <section className="sheet" key={day}>
+              <h2 className="day">{dayLabel(day)}</h2>
+              <ul className="list">
+                {groups.map((g) => (
+                  <li key={`${g.sessionId}-${g.exercise}`} className="deletable">
+                    <ExerciseFigure id={g.exercise} />
+                    <b>{t(`exercise.${g.exercise}`)}</b>
+                    <span className="list-value">
+                      {isHold(g.exercise) ? g.holdMs.map(formatHold).join(' + ') : formatSets(g.reps)}
+                    </span>
+                    <button
+                      type="button"
+                      className="delete"
+                      aria-label={`${t('history.delete')} ${t(`exercise.${g.exercise}`)} ${dayLabel(g.date)}`}
+                      onClick={() => void db.sets.bulkDelete(g.ids)}
+                    >
+                      <TrashIcon />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </>
       )}
 
