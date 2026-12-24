@@ -111,7 +111,7 @@ src/
     settings.ts        Validated settings
   hooks/               React hooks (camera, model, frame loop, settings, routing, PWA)
   screens/             Home, Session (workout), HoldSession (timed holds), History, Settings, Guide
-  components/          Tab bar, set summary, update banner, icons
+  components/          Tab bar, set summary, update banner, icons, athlete illustrations
   i18n/                en.ts (reference) and fr.ts catalogues
   test/                Test helpers: synthetic pose generators, render helper
 e2e/                   Playwright end-to-end tests

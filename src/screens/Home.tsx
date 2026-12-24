@@ -1,7 +1,7 @@
 /** Home screen: pick an exercise, see today's totals and the last workout. */
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { ExerciseIcon } from '../components/Icons'
+import { ExerciseFigure } from '../components/ExerciseFigure'
 import { InstallBanner } from '../components/InstallBanner'
 import { useInstallPrompt } from '../hooks/useInstallPrompt'
 import { useSettings } from '../hooks/useSettings'
@@ -49,9 +49,7 @@ export function Home({ offlineReady, onNavigate, now: fixedNow }: Props) {
         aria-label={t('home.start', { exercise: t(`exercise.${id}`) })}
         onClick={() => onNavigate({ name: 'session', exercise: id })}
       >
-        <span className="card-icon">
-          <ExerciseIcon id={id} />
-        </span>
+        <ExerciseFigure id={id} />
         <span className="card-text">
           <b>{t(`exercise.${id}`)}</b>
           <small>{lastLabel(id, hold)}</small>
