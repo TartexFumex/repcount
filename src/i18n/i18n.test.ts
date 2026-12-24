@@ -33,7 +33,9 @@ describe('message catalogues', () => {
       'exercise.lsit',
       'exercise.frontlever',
       'exercise.tuckplanche',
-      'home.holdsTitle', 'tab.help', 'session.pause', 'settings.seconds', 'settings.version'])
+      'home.holdsTitle', 'tab.help', 'session.pause', 'settings.seconds', 'settings.version',
+      // Exercise library and custom workouts
+      'focus.cardio', 'gear.parallettes', 'workouts.minutes', 'workout.reps_one', 'workout.reps_other', 'exercise.squat', 'exercise.superman', 'exercise.burpee', 'exercise.climber', 'exercise.deadbug', 'exercise.birddog'])
     const identical = Object.keys(en).filter(
       (k) => en[k as keyof typeof en] === fr[k as keyof typeof fr] && !sameInBoth.has(k),
     )

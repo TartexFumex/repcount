@@ -74,6 +74,11 @@ export function Guide() {
       </section>
 
       <section>
+        <h2>{t('guide.workouts.title')}</h2>
+        <p>{t('guide.workouts.body')}</p>
+      </section>
+
+      <section>
         <h2>{t('guide.privacy.title')}</h2>
         <p>{t('guide.privacy.body')}</p>
       </section>

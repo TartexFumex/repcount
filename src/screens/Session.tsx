@@ -26,10 +26,13 @@ import type { CounterPhase, RepEvent } from '../lib/repCounter'
 import { activeDuration, initialSession, sessionReducer } from '../lib/sessionFlow'
 import { SetEngine } from '../lib/setEngine'
 import { computeSetStats, formatDuration } from '../lib/setStats'
+import { AUTO_START_MS, newId, type CameraStep } from '../lib/workouts'
 
 interface Props {
   exercise: ExerciseId
   onExit: () => void
+  /** Set when the screen plays one step of a custom workout. */
+  step?: CameraStep
   /** Injectable model loader (tests). */
   loadDetector?: typeof loadPoseDetector
 }
@@ -58,17 +61,12 @@ const EMPTY_HUD: Hud = {
   endsIn: null,
 }
 
-/** Unique id grouping the sets of this workout in the history. */
-function newSessionId(): string {
-  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-}
-
-export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: Props) {
+export function Session({ exercise, onExit, step, loadDetector = loadPoseDetector }: Props) {
   const { t, lang } = useI18n()
   const { settings } = useSettings()
   const definition = EXERCISES[exercise]
+  const target = step?.target ?? settings.target
+  const isStep = step !== undefined
 
   const [facing, setFacing] = useState(settings.facingMode)
   const camera = useCamera(facing)
@@ -77,7 +75,7 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
 
   const [engine] = useState(() => new SetEngine(exercise, settings.strictness))
   const [idleWatch] = useState(() => new IdleWatch())
-  const [sessionId] = useState(newSessionId)
+  const [sessionId] = useState(() => step?.sessionId ?? newId())
   const [session, dispatch] = useReducer(sessionReducer, settings.countdown, initialSession)
   const [hud, setHud] = useState<Hud>(EMPTY_HUD)
 
@@ -104,11 +102,11 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
       if (settings.beep) beep(880, 120)
       if (settings.vibrate) vibrate(40)
       if (settings.voice) {
-        const reached = event.count === settings.target
+        const reached = event.count === target
         speak(reached ? `${event.count}. ${t('speech.target')}` : String(event.count), lang)
       }
     },
-    [settings.beep, settings.vibrate, settings.voice, settings.target, exercise, t, lang],
+    [settings.beep, settings.vibrate, settings.voice, target, exercise, t, lang],
   )
   const onEventRef = useRef(onEvent)
   useEffect(() => {
@@ -128,6 +126,7 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
       const idle = idleWatch.check(now, counting ? settings.autoFinish : 0)
       if (idle.warn && settings.beep) beep(550, 80)
       if (idle.endedAt !== null) autoFinish.current(idle.endedAt)
+      else if (isStep && result.event?.counted && result.reps >= target) autoFinish.current(now)
       if (result.event || now - lastHud.current >= 100) {
         lastHud.current = now
         setHud({
@@ -142,7 +141,7 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
         })
       }
     },
-    [engine, idleWatch, settings.autoFinish, settings.beep],
+    [engine, idleWatch, isStep, target, settings.autoFinish, settings.beep],
   )
   useFrameLoop({
     videoRef: camera.videoRef,
@@ -209,6 +208,7 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
         avgDepth: Number.isFinite(stats.avgDepth) ? Math.round(stats.avgDepth) : null,
       }).catch((e: unknown) => console.error('Could not save the set', e))
     }
+    step?.onDone(stats.reps > 0)
   }
 
   useEffect(() => {
@@ -217,6 +217,18 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
       if (settings.voice) speak(t('speech.setDone'), lang)
     }
   })
+
+  // Step of a workout: the phone is out of reach, so no tap is needed to start.
+  const startRef = useRef(() => {})
+  useEffect(() => {
+    startRef.current = start
+  })
+  const autoStart = !!step && session.phase === 'setup' && pose.status === 'ready' && hud.framing.ok
+  useEffect(() => {
+    if (!autoStart) return
+    const id = window.setTimeout(() => startRef.current(), AUTO_START_MS)
+    return () => window.clearTimeout(id)
+  }, [autoStart])
 
   const resume = () => {
     const now = performance.now()
@@ -231,6 +243,8 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
     const now = performance.now()
     dispatch(withRest ? { type: 'rest', seconds: settings.rest, now } : { type: 'nextNow', now })
   }
+
+  const title = step?.title ?? t('session.setNumber', { n: session.setNumber })
 
   // ---- Rendering -------------------------------------------------------------
   const mirror = facing === 'user' ? 'mirror' : undefined
@@ -255,7 +269,7 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
             <div className="session-title">
               <b>{t(`exercise.${exercise}`)}</b>
               <span>
-                {t('session.setNumber', { n: session.setNumber })} · {t(definition.view === 'side' ? 'view.side' : 'view.front')}
+                {title} · {t(definition.view === 'side' ? 'view.side' : 'view.front')}
               </span>
             </div>
           )}
@@ -288,6 +302,11 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
             <button type="button" className="btn" onClick={camera.retry}>
               {t('common.retry')}
             </button>
+            {step && (
+              <button type="button" className="btn ghost" onClick={step.onWithoutCamera}>
+                {t('run.cameraOff')}
+              </button>
+            )}
           </div>
         )}
         {camera.status === 'ready' && pose.status === 'error' && (
@@ -296,6 +315,11 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
             <button type="button" className="btn" onClick={pose.retry}>
               {t('common.retry')}
             </button>
+            {step && (
+              <button type="button" className="btn ghost" onClick={step.onWithoutCamera}>
+                {t('run.cameraOff')}
+              </button>
+            )}
           </div>
         )}
 
@@ -324,13 +348,13 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
             </button>
           </div>
         )}
-        {session.phase === 'summary' && session.lastStats && (
+        {session.phase === 'summary' && session.lastStats && !step && (
           <div className="overlay solid">
             <SetSummary
               exercise={exercise}
               setNumber={session.setNumber}
               stats={session.lastStats}
-              target={settings.target}
+              target={target}
               restSeconds={settings.rest}
               onRest={() => nextSet(true)}
               onNextNow={() => nextSet(false)}
@@ -350,6 +374,7 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
             </li>
             <li className={hud.lowLight ? 'warn' : 'ok'}>{hud.lowLight ? t('session.check.lowLight') : t('session.check.light')}</li>
           </ul>
+          {step && <p className="muted small">{t('run.autoStart')}</p>}
           <button type="button" className="btn" disabled={loading || camera.status === 'error'} onClick={start}>
             {hud.framing.ok
               ? t('session.ready', { n: settings.countdown })
@@ -366,17 +391,17 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
       )}
       {counting && (
         <footer className="session-panel counting">
-          <Bib title={t('summary.title', { n: session.setNumber, exercise: t(`exercise.${exercise}`) })}>
+          <Bib title={step ? `${title} · ${t(`exercise.${exercise}`)}` : t('summary.title', { n: session.setNumber, exercise: t(`exercise.${exercise}`) })}>
             <div className="big-count" data-len={String(hud.reps).length} aria-live="polite" data-testid="rep-count">
               {hud.reps}
             </div>
-            <Tally value={hud.reps} target={settings.target} />
+            <Tally value={hud.reps} target={target} />
             <div className="row-between">
               <span className="signal">
                 <b>{hud.phase === 'rest' ? t('session.phase.rest') : t('session.phase.down')}</b>
                 <span>{valueLabel}</span>
               </span>
-              <span>{t('session.target', { n: settings.target })}</span>
+              <span>{t('session.target', { n: target })}</span>
             </div>
           </Bib>
           <div className="row2">

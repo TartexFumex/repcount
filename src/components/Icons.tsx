@@ -12,12 +12,18 @@ const common = {
   'aria-hidden': true,
 }
 
-export function TabIcon({ name }: { name: 'session' | 'history' | 'settings' | 'guide' }) {
+export function TabIcon({ name }: { name: 'session' | 'workouts' | 'history' | 'settings' | 'guide' }) {
   switch (name) {
     case 'session':
       return (
         <svg {...common}>
           <path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12" />
+        </svg>
+      )
+    case 'workouts':
+      return (
+        <svg {...common}>
+          <path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1" />
         </svg>
       )
     case 'history':
@@ -66,6 +72,32 @@ export function SwitchCameraIcon() {
     <svg {...common}>
       <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
       <path d="M9 13a3 3 0 0 1 5-2M15 13a3 3 0 0 1-5 2M14 9v2h-2M10 17v-2h2" />
+    </svg>
+  )
+}
+
+export function BackIcon() {
+  return (
+    <svg {...common}>
+      <path d="M15 5l-7 7 7 7" />
+    </svg>
+  )
+}
+
+export function CameraIcon({ off = false }: { off?: boolean }) {
+  return (
+    <svg {...common}>
+      <path d="M4 8h4l2-3h4l2 3h4v11H4z" />
+      <circle cx="12" cy="13" r="3" />
+      {off && <path d="M3 3l18 18" />}
+    </svg>
+  )
+}
+
+export function ArrowIcon({ up = false }: { up?: boolean }) {
+  return (
+    <svg {...common}>
+      <path d={up ? 'M12 19V5M6 11l6-6 6 6' : 'M12 5v14M6 13l6 6 6-6'} />
     </svg>
   )
 }

@@ -174,7 +174,7 @@ test.describe('RepCount', () => {
     await (await chooser).setFiles({ name: 'h.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) })
     await expect(page.getByText('2 séries importées.')).toBeVisible()
     await expect(page.getByText('2 × 21')).toBeVisible()
-    await page.getByRole('button', { name: /Séance/ }).click()
+    await page.getByRole('button', { name: /Aujourd'hui/ }).click()
     await expect(page.getByTestId('today-pushup')).toHaveText('42')
   })
 
@@ -192,6 +192,62 @@ test.describe('RepCount', () => {
       })
     await expect.poll(loaded).toEqual(expect.arrayContaining(['Barlow', 'Big Shoulders Display']))
     await context.setOffline(false)
+  })
+
+  test('creates a workout and plays it offline, without the camera', async ({ page, context }) => {
+    await presetSettings(page, { countdown: 0 })
+    await page.goto('./')
+    await waitForServiceWorker(page)
+    await context.setOffline(true)
+    await page.reload()
+    await page.getByRole('button', { name: 'Séances' }).click()
+    await page.getByRole('button', { name: 'Créer une séance' }).click()
+    await page.getByLabel('Nom').fill('Test')
+    await page.getByRole('button', { name: 'Tours : moins' }).click()
+    await page.getByRole('button', { name: 'Tours : moins' }).click()
+    for (const exercise of ['Squats', 'Chaise contre un mur']) {
+      await page.getByRole('button', { name: 'Ajouter un exercice' }).click()
+      await page.getByRole('button', { name: `Ajouter : ${exercise}`, exact: true }).click()
+    }
+    await page.getByLabel('Durée (s)', { exact: true }).fill('5')
+    await page.getByRole('button', { name: /^Enregistrer/ }).click()
+    await page.getByRole('button', { name: 'Commencer la séance' }).click()
+
+    await expect(page.getByTestId('run-count')).toHaveText('15')
+    await page.getByRole('button', { name: 'Fait' }).click()
+    await expect(page.getByText(/Ensuite : Chaise contre un mur/)).toBeVisible()
+    await page.getByRole('button', { name: 'Passer la pause' }).click()
+    await expect(page.getByRole('heading', { name: 'Séance terminée' })).toBeVisible() // after 5 s
+    await expect(page.getByTestId('run-done')).toHaveText('2')
+    await page.getByRole('button', { name: 'Revenir aux séances' }).click()
+    await expect(page.getByRole('heading', { name: 'Test' })).toBeVisible()
+    await page.goto('./#/history')
+    await expect(page.getByTestId('workout-logs')).toContainText('2/2 exercices')
+    await context.setOffline(false)
+  })
+
+  test("the phone's back button closes the exercise picker and keeps the draft", async ({ page }) => {
+    await presetSettings(page, {})
+    await page.goto('./#/workouts')
+    await page.getByRole('button', { name: 'Créer une séance' }).click()
+    await page.getByLabel('Nom').fill('Brouillon')
+    await page.getByRole('button', { name: 'Ajouter un exercice' }).click()
+    await expect(page.getByRole('searchbox')).toBeVisible()
+    await page.goBack()
+    await expect(page.getByLabel('Nom')).toHaveValue('Brouillon')
+    await page.goBack()
+    await expect(page.getByRole('heading', { name: 'Séances', exact: true, level: 1 })).toBeVisible()
+  })
+
+  test('hands the steps it recognises over to the camera', async ({ page }) => {
+    await presetSettings(page, { countdown: 0, presetCamera: true })
+    await page.goto('./#/workouts/preset-upper-intermediate/run')
+    await expect(page.getByRole('button', { name: /Démarrer quand même/ })).toBeEnabled({ timeout: 60_000 })
+    await page.getByRole('button', { name: /Démarrer quand même/ }).click()
+    await expect(page.getByTestId('rep-count')).toHaveText('0')
+    await expect(page.getByText('Objectif 12')).toBeVisible()
+    await page.getByRole('button', { name: 'Terminer la série' }).click()
+    await expect(page.getByText(/Ensuite : Rowing australien/)).toBeVisible()
   })
 
   // The phone may stand upright, be small, or lie on its side for push-ups.
@@ -217,6 +273,40 @@ test.describe('RepCount', () => {
         // Enough of the camera must stay visible above (or beside) the bib.
         const stage = await page.locator('.stage').boundingBox()
         expect(stage!.height).toBeGreaterThan(120)
+      }
+    })
+
+    test(`shows the whole clock and the buttons during a workout: ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await presetSettings(page, { countdown: 0 })
+      const checkLayout = async () => {
+        await expect(page.getByTestId('run-count')).toBeInViewport({ ratio: 1 })
+        await expect(page.locator('.run-instruction')).toBeInViewport({ ratio: 1 })
+        for (const button of await page.locator('.row2 button').all()) await expect(button).toBeInViewport({ ratio: 1 })
+        const figure = await page.locator('.stage .figure').boundingBox()
+        expect(figure!.height).toBeGreaterThan(120)
+        const overflow = await page.evaluate(() => {
+          const count = document.querySelector('[data-testid="run-count"]')!
+          return count.scrollWidth - count.clientWidth
+        })
+        expect(overflow).toBeLessThanOrEqual(0)
+      }
+      await page.goto('./#/workouts/preset-legs-intermediate/run')
+      await checkLayout()
+      await page.getByRole('button', { name: 'Fait' }).click()
+      // A long rest shows the widest clock, "1:00" and more.
+      for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Ajouter 15 s' }).click()
+      await expect(page.getByTestId('run-count')).toHaveText(/^1:/)
+      await checkLayout()
+    })
+
+    test(`never scrolls sideways: ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await presetSettings(page, {})
+      for (const route of ['workouts', 'workouts/preset-upper-advanced', 'workouts/preset-upper-advanced/edit', 'library', 'library/deadlift1']) {
+        await page.goto(`./#/${route}`)
+        await expect(page.locator('h1')).toBeVisible()
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), route).toBeLessThanOrEqual(0)
       }
     })
   }

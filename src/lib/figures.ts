@@ -14,7 +14,7 @@ import type { ActivityId } from './activities'
 export type Point = readonly [x: number, y: number]
 
 /** Segment lengths, at scale 1. */
-const BODY = { neck: 11.5, torso: 25, thigh: 20, shin: 19, foot: 5, upperArm: 14, forearm: 14 } as const
+export const BODY = { neck: 11.5, torso: 25, thigh: 20, shin: 19, foot: 5, upperArm: 14, forearm: 14 } as const
 
 export interface Arm {
   shoulder: Point
@@ -35,6 +35,13 @@ export type Prop =
   | { kind: 'bar'; from: Point; to: Point }
   | { kind: 'pole'; x: number }
   | { kind: 'parallettes'; at: Point; floor: number }
+  | { kind: 'wall'; x: number }
+  /** Bench or step, standing on the floor. */
+  | { kind: 'box'; x: number; y: number; w: number }
+  /** Low bar seen from its end. */
+  | { kind: 'post'; x: number; y: number }
+  /** Parallel bars, `y` being the height of the bars. */
+  | { kind: 'rack'; x: number; w: number; y: number; floor?: number }
 
 export interface Figure {
   view: 'side' | 'front'
@@ -118,8 +125,8 @@ interface FrontPose {
   props: Prop[]
 }
 
-const HALF_SHOULDERS = 8
-const HALF_HIPS = 4.2
+export const HALF_SHOULDERS = 8
+export const HALF_HIPS = 4.2
 
 function front(p: FrontPose): Figure {
   const scale = p.scale ?? 1

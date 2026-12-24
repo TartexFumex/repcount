@@ -8,11 +8,11 @@ import { TabBar } from './TabBar'
 import { UpdateBanner } from './UpdateBanner'
 
 describe('TabBar', () => {
-  it('shows the four tabs and marks the current one', () => {
+  it('shows the five tabs and marks the current one', () => {
     renderWithProviders(<TabBar current="history" onNavigate={() => {}} />)
-    expect(screen.getAllByRole('button')).toHaveLength(4)
+    expect(screen.getAllByRole('button')).toHaveLength(5)
     expect(screen.getByRole('button', { name: /Historique/ })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('button', { name: /Séance/ })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('button', { name: /Séances/ })).not.toHaveAttribute('aria-current')
   })
 
   it('navigates when a tab is tapped', async () => {

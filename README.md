@@ -13,6 +13,9 @@ your reps (or times your holds), and everything works offline once the app is in
 - Installable Progressive Web App, works in airplane mode
 - Spoken count, beeps and vibration, so you never have to look at the screen; the voice also says why a rep is rejected
 - A set ends by itself when you stop, so you do not have to reach for the phone
+- Custom workouts: chain exercises in reps or time with rests, with or without the camera, or start from 13 ready-made
+  workouts sorted by level and part of the body
+- Library of 54 exercises, each with an animated demonstration that works offline
 - Invites you to install it: native install dialog on Android/Chrome, step-by-step hint on iPhone
 
 ## How it works
@@ -70,6 +73,22 @@ Angle tolerances scale with the same easy / normal / strict setting.
 The three planche stages are separate activities, so each one keeps its own history and record; holding a harder
 advanced tuck while "tuck" is selected still counts.
 
+### Custom workouts
+
+A workout (`src/lib/workouts.ts`) is a list of steps, each one in reps or in seconds and followed by a rest, repeated for
+a number of rounds. `src/lib/workoutRun.ts` plays it, one tick per second.
+
+- **With the camera on**, the steps it understands (the 4 counted exercises in reps, the 7 holds in seconds) open the
+  usual camera screen, which starts by itself once you are framed and ends at the target. They are saved as normal sets.
+- **Every other step** shows the demonstration with a clock, or with the reps to do and a "Done" button.
+- A finished or interrupted workout is logged in the history. Reps that were only declared are not mixed with the
+  counted ones: they change neither the records nor the weekly total.
+
+The demonstrations (`src/lib/moves.ts`) are key frames of the illustrated athlete, blended on the fly, with inverse
+kinematics to keep hands and feet planted. No video file is shipped: the page of an exercise links to a YouTube search
+instead. To add an exercise: its data in `src/lib/library.ts`, its key frames in `src/lib/moves.ts`, its name in both
+catalogues; the tests check that it stays in the picture, loops smoothly and never stretches a limb.
+
 ## Tech stack
 
 | Area            | Choice                                                                 |
@@ -77,7 +96,7 @@ advanced tuck while "tuck" is selected still counts.
 | UI              | React 19 + TypeScript (strict), built with Vite                        |
 | Routing         | Hash routes (`#/history`): GitHub Pages cannot rewrite URLs            |
 | Neural network  | `@mediapipe/tasks-vision` Pose Landmarker, served by the app itself    |
-| Storage         | IndexedDB through Dexie (history), localStorage (settings)             |
+| Storage         | IndexedDB through Dexie (history, custom workouts), localStorage (settings)             |
 | PWA             | `vite-plugin-pwa` (Workbox): manifest, precached app + model + WASM    |
 | i18n            | Small typed layer (`src/i18n`), French and English catalogues           |
 | Tests           | Vitest + Testing Library (jsdom) + Playwright                           |
@@ -100,6 +119,10 @@ src/
     holdTimer.ts       Times a hold from a per-frame "in position" flag
     holdEngine.ts      Hold definition + timer, called on every frame
     activities.ts      Exercises and holds together (ids, time formatting)
+    library.ts         Exercise library: part of the body, unit, equipment
+    moves.ts           Animated demonstrations of the library
+    workouts.ts        Custom and ready-made workouts: data, validation, duration
+    workoutRun.ts      Reducer that plays a workout (ready → work → rest → done)
     install.ts         When to show the "install the app" invitation
     repCounter.ts      Hysteresis state machine
     setEngine.ts       Exercise + filter + counter, called on every frame
@@ -110,7 +133,8 @@ src/
     db.ts history.ts   IndexedDB history, export/import, aggregations
     settings.ts        Validated settings
   hooks/               React hooks (camera, model, frame loop, settings, routing, PWA)
-  screens/             Home, Session (workout), HoldSession (timed holds), History, Settings, Guide
+  screens/             Home, Session (counted set), HoldSession (timed holds), Workouts, WorkoutDetail,
+                       WorkoutEditor, WorkoutRun, Library, History, Settings, Guide
   components/          Tab bar, set summary, update banner, icons, athlete illustrations
   i18n/                en.ts (reference) and fr.ts catalogues
   test/                Test helpers: synthetic pose generators, render helper

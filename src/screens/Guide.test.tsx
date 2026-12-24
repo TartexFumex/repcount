@@ -15,6 +15,7 @@ describe('Guide', () => {
       'Placer le téléphone',
       "Déroulement d'une série",
       'Conseils pour un comptage fiable',
+      'Tes propres séances',
       'Confidentialité',
     ])
     expect(screen.getByText(/Android \(Chrome\)/)).toBeInTheDocument()
