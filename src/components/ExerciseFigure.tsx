@@ -108,11 +108,30 @@ function PropShape({ prop }: { prop: Prop }) {
         </>
       )
     }
+    case 'wall':
+      return <path d={`M${prop.x} 10V91`} strokeWidth="3" />
+    case 'box':
+      return <rect x={prop.x} y={prop.y} width={prop.w} height={91.5 - prop.y} rx="2" strokeWidth="2.4" />
+    case 'post':
+      return (
+        <>
+          <path d={`M${prop.x} ${prop.y}V91`} strokeWidth="1.6" />
+          <circle cx={prop.x} cy={prop.y} r="2" strokeWidth="2" />
+        </>
+      )
+    case 'rack': {
+      const [left, right, foot] = [prop.x, prop.x + prop.w, prop.floor ?? 91]
+      return <path d={`M${left} ${prop.y}H${right}M${left + 4} ${prop.y}V${foot}M${right - 4} ${prop.y}V${foot}`} strokeWidth="3" />
+    }
   }
 }
 
 export function ExerciseFigure({ id }: { id: ActivityId }) {
-  const figure = FIGURES[id]
+  return <FigureDrawing id={id} figure={FIGURES[id]} />
+}
+
+/** Draws any figure: a still picture of lib/figures or an instant of a move of lib/moves. */
+export function FigureDrawing({ id, figure }: { id: string; figure: Figure }) {
   const { near, far, scale } = figure
   // Seen from the front, both sides are equally close and get the same light.
   const shaded = figure.view === 'side'

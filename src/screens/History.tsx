@@ -3,8 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState } from 'react'
 import { ExerciseFigure } from '../components/ExerciseFigure'
 import { TrashIcon } from '../components/Icons'
+import { MoveFigure } from '../components/MoveFigure'
 import { useI18n } from '../i18n'
-import { buildExport, db, importSets, listSets, parseExport } from '../lib/db'
+import { buildExport, db, importSets, importWorkoutData, listLogs, listSets, listWorkouts, parseExport, parseWorkoutData, type WorkoutLog } from '../lib/db'
 import { ACTIVITY_IDS, formatHold, isHold } from '../lib/activities'
 import { formatSets, groupByDay, groupWorkouts, records, relativeDay, weekTotals } from '../lib/history'
 
@@ -13,6 +14,8 @@ export function History({ now: fixedNow }: { now?: number }) {
   const [now] = useState(() => fixedNow ?? Date.now())
   const { t, tn, lang } = useI18n()
   const sets = useLiveQuery(listSets, [], [])
+  const logs = useLiveQuery(() => listLogs(), [], [])
+  const workouts = useLiveQuery(() => listWorkouts(), [], [])
   const fileRef = useRef<HTMLInputElement | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -29,7 +32,7 @@ export function History({ now: fixedNow }: { now?: number }) {
   }
 
   const exportHistory = () => {
-    const blob = new Blob([JSON.stringify(buildExport(sets), null, 2)], { type: 'application/json' })
+    const blob = new Blob([JSON.stringify(buildExport(sets, new Date(now), { workouts, logs }), null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -40,8 +43,12 @@ export function History({ now: fixedNow }: { now?: number }) {
 
   const importHistory = async (file: File) => {
     try {
-      const added = await importSets(parseExport(await file.text()))
-      setMessage(tn('history.imported', added))
+      const text = await file.text()
+      const added = await importSets(parseExport(text))
+      const addedWorkouts = await importWorkoutData(parseWorkoutData(text))
+      const messages = [tn('history.imported', added)]
+      if (addedWorkouts > 0) messages.push(tn('history.importedWorkouts', addedWorkouts))
+      setMessage(messages.join(' '))
     } catch {
       setMessage(t('history.importError'))
     }
@@ -66,9 +73,9 @@ export function History({ now: fixedNow }: { now?: number }) {
         ))}
       </div>
 
-      {sets.length === 0 ? (
-        <p className="empty">{t('history.empty')}</p>
-      ) : (
+      {logs.length > 0 && <WorkoutLogs logs={logs} dayLabel={dayLabel} />}
+      {sets.length === 0 && logs.length === 0 && <p className="empty">{t('history.empty')}</p>}
+      {sets.length > 0 && (
         <>
           <section className="sheet">
             <h2>{t('history.records')}</h2>
@@ -113,7 +120,7 @@ export function History({ now: fixedNow }: { now?: number }) {
       )}
 
       <div className="row2">
-        <button type="button" className="btn ghost" onClick={exportHistory} disabled={sets.length === 0}>
+        <button type="button" className="btn ghost" onClick={exportHistory} disabled={sets.length + logs.length + workouts.length === 0}>
           {t('history.export')}
         </button>
         <button type="button" className="btn ghost" onClick={() => fileRef.current?.click()}>
@@ -139,5 +146,37 @@ export function History({ now: fixedNow }: { now?: number }) {
       )}
       <p className="muted small">{t('history.privacy')}</p>
     </main>
+  )
+}
+
+/** Custom workouts done, most recent first. */
+function WorkoutLogs({ logs, dayLabel }: { logs: WorkoutLog[]; dayLabel: (date: number) => string }) {
+  const { t } = useI18n()
+  return (
+    <section className="sheet">
+      <h2>{t('history.workouts')}</h2>
+      <ul className="list" data-testid="workout-logs">
+        {logs.map(({ id, name, date, durationMs, planned, done }) => (
+          <li key={id} className="deletable">
+            <MoveFigure id={done[0].exercise} />
+            <span>
+              <b>{name}</b>
+              <small>
+                {t('history.logDetail', { done: done.length, total: planned, minutes: Math.max(1, Math.round(durationMs / 60_000)) })}
+              </small>
+            </span>
+            <span className="small">{dayLabel(date)}</span>
+            <button
+              type="button"
+              className="delete"
+              aria-label={`${t('history.delete')} ${name} ${dayLabel(date)}`}
+              onClick={() => void db.logs.delete(id!)}
+            >
+              <TrashIcon />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

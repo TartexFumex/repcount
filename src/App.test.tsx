@@ -55,7 +55,7 @@ describe('App', () => {
     render(<App />)
     await userEvent.selectOptions(screen.getByLabelText('Langue'), 'en')
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Workout/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Workouts/ })).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('en')
   })
 
@@ -65,7 +65,7 @@ describe('App', () => {
     expect(screen.getByText(/Première fois/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Guide/ }))
     await waitFor(() => expect(loadSettings().guideSeen).toBe(true))
-    await userEvent.click(screen.getByRole('button', { name: /Séance/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Aujourd'hui/ }))
     expect(screen.queryByText(/Première fois/)).not.toBeInTheDocument()
   })
 

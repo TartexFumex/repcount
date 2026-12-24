@@ -9,7 +9,7 @@ const NOW = new Date(2026, 11, 6, 12, 0).getTime()
 const day = (d: number) => new Date(2026, 11, d, 9).getTime()
 
 beforeEach(async () => {
-  await db.sets.clear()
+  await Promise.all([db.sets.clear(), db.logs.clear(), db.workouts.clear()])
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -111,5 +111,31 @@ describe('History', () => {
 
     fireEvent.change(input, { target: { files: [file('{"hello":1}')] } })
     expect(await screen.findByText('This file is not a valid RepCount export.')).toBeInTheDocument()
+  })
+
+  it('lists the custom workouts done, and deletes one', async () => {
+    await db.logs.bulkAdd([
+      { name: 'Matin', date: day(6), durationMs: 14 * 60_000, planned: 9, done: [{ exercise: 'squat', unit: 'reps', amount: 15, rest: 0 }] },
+      { name: 'Soir', date: day(5), durationMs: 1000, planned: 1, done: [{ exercise: 'plank', unit: 'seconds', amount: 40, rest: 0 }] },
+    ])
+    renderWithProviders(<History now={NOW} />)
+    const lines = () => within(screen.getByTestId('workout-logs')).getAllByRole('listitem').map((li) => li.textContent)
+    await screen.findByText('Matin')
+    expect(lines()).toEqual(["Matin1/9 exercices, 14 minaujourd'hui", 'Soir1/1 exercices, 1 minhier'])
+    // Declared reps are not added to the counted ones.
+    expect(screen.getByTestId('week-total')).toHaveTextContent('0')
+    expect(screen.queryByText(/Aucune séance pour le moment/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^Supprimer Matin/ }))
+    await waitFor(() => expect(lines()).toHaveLength(1))
+  })
+
+  it('imports custom workouts with the sets', async () => {
+    renderWithProviders(<History now={NOW} />)
+    const workout = { id: 'x', name: 'A', rounds: 1, roundRest: 0, camera: false, createdAt: 1, steps: [{ exercise: 'squat', unit: 'reps', amount: 5, rest: 0 }] }
+    const content = JSON.stringify({ app: 'repcount', version: 1, sets: [], workouts: [workout] })
+    fireEvent.change(screen.getByTestId('import-input'), { target: { files: [new File([content], 'h.json')] } })
+    expect(await screen.findByText(/1 séance importée\./)).toBeInTheDocument()
+    expect(await db.workouts.toArray()).toEqual([workout])
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Exporter (JSON)' })).toBeEnabled())
   })
 })

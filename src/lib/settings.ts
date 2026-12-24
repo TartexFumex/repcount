@@ -30,6 +30,8 @@ export interface Settings {
   rest: number
   /** Seconds without activity before a set ends by itself, 0 = never. */
   autoFinish: number
+  /** Camera in ready-made workouts; a custom workout has its own choice. */
+  presetCamera: boolean
   /** Whether the setup guide banner was dismissed / the guide was opened. */
   guideSeen: boolean
   /** When the "install the app" banner was last dismissed (epoch ms, 0 = never). */
@@ -50,6 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   countdown: 5,
   rest: 90,
   autoFinish: 10,
+  presetCamera: false,
   guideSeen: false,
   installDismissedAt: 0,
 }
@@ -97,6 +100,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     countdown: int(r.countdown, LIMITS.countdown, d.countdown),
     rest: int(r.rest, LIMITS.rest, d.rest),
     autoFinish: int(r.autoFinish, LIMITS.autoFinish, d.autoFinish),
+    presetCamera: bool(r.presetCamera, d.presetCamera),
     guideSeen: bool(r.guideSeen, d.guideSeen),
     installDismissedAt: int(r.installDismissedAt, LIMITS.installDismissedAt, d.installDismissedAt),
   }

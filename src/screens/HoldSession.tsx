@@ -25,10 +25,13 @@ import { IdleWatch } from '../lib/idleWatch'
 import { loadPoseDetector } from '../lib/pose'
 import { activeDuration, initialSession, sessionReducer } from '../lib/sessionFlow'
 import { computeSetStats, formatDuration } from '../lib/setStats'
+import { AUTO_START_MS, newId, type CameraStep } from '../lib/workouts'
 
 interface Props {
   hold: HoldId
   onExit: () => void
+  /** Set when the screen plays one step of a custom workout. */
+  step?: CameraStep
   /** Injectable model loader (tests). */
   loadDetector?: typeof loadPoseDetector
 }
@@ -61,16 +64,13 @@ const EMPTY_HUD: Hud = {
 /** The voice announces the time held every ANNOUNCE_EVERY seconds. */
 const ANNOUNCE_EVERY = 5
 
-function newSessionId(): string {
-  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-}
-
-export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: Props) {
+export function HoldSession({ hold, onExit, step, loadDetector = loadPoseDetector }: Props) {
   const { t, lang } = useI18n()
   const { settings } = useSettings()
   const definition = HOLDS[hold]
+  /** Seconds to hold. */
+  const target = step?.target ?? settings.holdTarget
+  const isStep = step !== undefined
 
   const [facing, setFacing] = useState(settings.facingMode)
   const camera = useCamera(facing)
@@ -79,7 +79,7 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
 
   const [engine] = useState(() => new HoldEngine(hold, settings.strictness))
   const [idleWatch] = useState(() => new IdleWatch())
-  const [sessionId] = useState(newSessionId)
+  const [sessionId] = useState(() => step?.sessionId ?? newId())
   const [session, dispatch] = useReducer(sessionReducer, settings.countdown, initialSession)
   const [hud, setHud] = useState<Hud>(EMPTY_HUD)
   const [stats, setStats] = useState<HoldSetStats | null>(null)
@@ -106,7 +106,7 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
       },
       tick: (seconds) => {
         if (!settings.voice) return
-        speak(seconds === settings.holdTarget ? `${seconds}. ${t('speech.target')}` : String(seconds), lang)
+        speak(seconds === target ? `${seconds}. ${t('speech.target')}` : String(seconds), lang)
       },
       end: (event) => {
         if (settings.beep) beep(440, 250)
@@ -114,7 +114,7 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
         if (settings.voice) speak(t('speech.holdEnd', { n: Math.floor(event.durationMs / 1000) }), lang)
       },
     }
-  }, [settings.beep, settings.vibrate, settings.voice, settings.holdTarget, t, lang])
+  }, [settings.beep, settings.vibrate, settings.voice, target, t, lang])
 
   // ---- Frame loop --------------------------------------------------------------
   const lastHud = useRef(0)
@@ -130,7 +130,7 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
       if (holding) {
         // Announce 5 s, 10 s, 15 s… once each; also the target if it is not a multiple of 5.
         const seconds = Math.floor(currentMs / 1000)
-        const step = seconds === settings.holdTarget ? seconds : Math.floor(seconds / ANNOUNCE_EVERY) * ANNOUNCE_EVERY
+        const step = seconds === target ? seconds : Math.floor(seconds / ANNOUNCE_EVERY) * ANNOUNCE_EVERY
         if (step > announced.current) {
           announced.current = step
           feedback.current.tick(step)
@@ -143,6 +143,7 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
       const idle = idleWatch.check(now, timing && result.timer.holds > 0 ? settings.autoFinish : 0)
       if (idle.warn && settings.beep) beep(550, 80)
       if (idle.endedAt !== null) autoFinish.current(idle.endedAt)
+      else if (isStep && holding && currentMs >= target * 1000) autoFinish.current(now)
       if (result.event || now - lastHud.current >= 100) {
         lastHud.current = now
         setHud({
@@ -158,7 +159,7 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
         })
       }
     },
-    [engine, idleWatch, settings.holdTarget, settings.autoFinish, settings.beep],
+    [engine, idleWatch, isStep, target, settings.autoFinish, settings.beep],
   )
   useFrameLoop({ videoRef: camera.videoRef, canvasRef, ready: camera.status === 'ready', detector: pose.detector, onFrame })
 
@@ -210,6 +211,7 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
         holdMs: Math.round(result.bestMs),
       }).catch((e: unknown) => console.error('Could not save the set', e))
     }
+    step?.onDone(result.holds > 0)
   }
 
   useEffect(() => {
@@ -218,6 +220,18 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
       if (settings.voice) speak(t('speech.setDone'), lang)
     }
   })
+
+  // Step of a workout: the phone is out of reach, so no tap is needed to start.
+  const startRef = useRef(() => {})
+  useEffect(() => {
+    startRef.current = start
+  })
+  const autoStart = !!step && session.phase === 'setup' && pose.status === 'ready' && hud.framing.ok
+  useEffect(() => {
+    if (!autoStart) return
+    const id = window.setTimeout(() => startRef.current(), AUTO_START_MS)
+    return () => window.clearTimeout(id)
+  }, [autoStart])
 
   const resume = () => {
     const now = performance.now()
@@ -234,13 +248,15 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
     dispatch(withRest ? { type: 'rest', seconds: settings.rest, now } : { type: 'nextNow', now })
   }
 
+  const title = step?.title ?? t('session.setNumber', { n: session.setNumber })
+
   // ---- Rendering -----------------------------------------------------------------
   const mirror = facing === 'user' ? 'mirror' : undefined
   const loading = camera.status === 'starting' || (camera.status === 'ready' && pose.status === 'loading')
   const timing = session.phase === 'active' || session.phase === 'paused'
   const missing = hud.framing.missing.map((p) => t(`part.${p}`)).join(', ')
   const clock = (hud.currentMs / 1000).toFixed(1)
-  const progress = Math.min(100, (hud.bestMs / (settings.holdTarget * 1000)) * 100)
+  const progress = Math.min(100, (hud.bestMs / (target * 1000)) * 100)
 
   // The title band of the bib replaces the camera bar's title once the set runs.
   const framing = session.phase === 'setup' || session.phase === 'countdown'
@@ -256,7 +272,7 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
             <div className="session-title">
               <b>{t(`exercise.${hold}`)}</b>
               <span>
-                {t('session.setNumber', { n: session.setNumber })} · {t(definition.view === 'side' ? 'view.side' : 'view.front')}
+                {title} · {t(definition.view === 'side' ? 'view.side' : 'view.front')}
               </span>
             </div>
           )}
@@ -289,6 +305,11 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
             <button type="button" className="btn" onClick={camera.retry}>
               {t('common.retry')}
             </button>
+            {step && (
+              <button type="button" className="btn ghost" onClick={step.onWithoutCamera}>
+                {t('run.cameraOff')}
+              </button>
+            )}
           </div>
         )}
         {camera.status === 'ready' && pose.status === 'error' && (
@@ -297,6 +318,11 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
             <button type="button" className="btn" onClick={pose.retry}>
               {t('common.retry')}
             </button>
+            {step && (
+              <button type="button" className="btn ghost" onClick={step.onWithoutCamera}>
+                {t('run.cameraOff')}
+              </button>
+            )}
           </div>
         )}
 
@@ -325,13 +351,13 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
             </button>
           </div>
         )}
-        {session.phase === 'summary' && stats && (
+        {session.phase === 'summary' && stats && !step && (
           <div className="overlay solid">
             <HoldSummary
               hold={hold}
               setNumber={session.setNumber}
               stats={stats}
-              target={settings.holdTarget}
+              target={target}
               restSeconds={settings.rest}
               onRest={() => nextSet(true)}
               onNextNow={() => nextSet(false)}
@@ -351,6 +377,7 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
             </li>
             <li className={hud.lowLight ? 'warn' : 'ok'}>{hud.lowLight ? t('session.check.lowLight') : t('session.check.light')}</li>
           </ul>
+          {step && <p className="muted small">{t('run.autoStart')}</p>}
           <button type="button" className="btn" disabled={loading || camera.status === 'error'} onClick={start}>
             {hud.framing.ok ? t('session.ready', { n: settings.countdown }) : t('session.startAnyway', { n: settings.countdown })}
           </button>
@@ -365,7 +392,7 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
       )}
       {timing && (
         <footer className="session-panel counting">
-          <Bib title={t('summary.title', { n: session.setNumber, exercise: t(`exercise.${hold}`) })}>
+          <Bib title={step ? `${title} · ${t(`exercise.${hold}`)}` : t('summary.title', { n: session.setNumber, exercise: t(`exercise.${hold}`) })}>
             <div className={hud.holding ? 'big-count' : 'big-count idle'} data-len={clock.length} aria-live="off" data-testid="hold-time">
               {clock}
             </div>
@@ -374,7 +401,7 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
             </div>
             <div className="row-between">
               <b data-testid="hold-status">{hud.holding ? t('hold.inPosition') : t('hold.getInPosition')}</b>
-              <span>{t('hold.target', { time: formatHold(settings.holdTarget * 1000) })}</span>
+              <span>{t('hold.target', { time: formatHold(target * 1000) })}</span>
             </div>
             <p className="muted small">
               {t('hold.best')} {formatHold(hud.bestMs)}
