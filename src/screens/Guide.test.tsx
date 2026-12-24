@@ -1,6 +1,7 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { renderWithProviders } from '../test/render'
+import { HOLD_IDS } from '../lib/activities'
 import { Guide } from './Guide'
 
 describe('Guide', () => {
@@ -20,6 +21,13 @@ describe('Guide', () => {
     for (const name of ['Pompes', 'Abdos', 'Tractions', 'Jumping jacks']) expect(screen.getByText(name)).toBeInTheDocument()
     expect(screen.getByText('Street workout')).toBeInTheDocument()
     expect(screen.getByText(/Drapeau : de face/)).toBeInTheDocument()
+  })
+
+  it('shows one named picture per street workout hold', () => {
+    renderWithProviders(<Guide />)
+    const items = within(screen.getByTestId('hold-gallery')).getAllByRole('listitem')
+    expect(items.map((li) => li.querySelector('svg')?.getAttribute('data-figure'))).toEqual([...HOLD_IDS])
+    expect(items[0]).toHaveTextContent('L-sit')
   })
 
   it('is available in English', () => {

@@ -1,5 +1,5 @@
 /** Setup guide (tutorial): install, camera permission, placement, tips. */
-import { ExerciseIcon } from '../components/Icons'
+import { ExerciseFigure } from '../components/ExerciseFigure'
 import { useI18n } from '../i18n'
 import { HOLD_IDS } from '../lib/activities'
 import { EXERCISE_IDS } from '../lib/exercises'
@@ -32,26 +32,23 @@ export function Guide() {
         <ul className="placements">
           {EXERCISE_IDS.map((id) => (
             <li key={id}>
-              <span className="card-icon">
-                <ExerciseIcon id={id} />
-              </span>
+              <ExerciseFigure id={id} />
               <span>
                 <b>{t(`exercise.${id}`)}</b>
                 <small>{t(`guide.place.${id}`)}</small>
               </span>
             </li>
           ))}
-          <li>
-            <span className="card-icon hold-icons">
-              {HOLD_IDS.map((id) => (
-                <ExerciseIcon key={id} id={id} />
-              ))}
-            </span>
-            <span>
-              <b>{t('home.holdsTitle')}</b>
-              <small>{t('guide.place.holds')}</small>
-            </span>
-          </li>
+        </ul>
+        <h3>{t('home.holdsTitle')}</h3>
+        <p className="muted small">{t('guide.place.holds')}</p>
+        <ul className="hold-gallery" data-testid="hold-gallery">
+          {HOLD_IDS.map((id) => (
+            <li key={id}>
+              <ExerciseFigure id={id} />
+              {t(`exercise.${id}`)}
+            </li>
+          ))}
         </ul>
       </section>
 
