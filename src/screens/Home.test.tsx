@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../lib/db'
@@ -17,7 +17,10 @@ describe('Home', () => {
     renderWithProviders(<Home offlineReady={false} onNavigate={() => {}} now={NOW} />)
     expect(screen.getByRole('heading', { name: "Aujourd'hui" })).toBeInTheDocument()
     for (const name of ['Pompes', 'Abdos', 'Tractions', 'Jumping jacks']) expect(screen.getByText(name)).toBeInTheDocument()
-    expect(screen.getAllByText('Pas encore fait')).toHaveLength(11)
+    expect(screen.getAllByRole('button', { name: /^Démarrer : / })).toHaveLength(11)
+    // Push-ups get the big bib until something has been done.
+    expect(screen.getByRole('button', { name: 'Démarrer : Pompes' })).toHaveClass('hero')
+    expect(screen.getByText('Pas encore fait')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Street workout' })).toBeInTheDocument()
     for (const name of ['L-sit', 'Front lever', 'Planche tuck', 'Planche advanced tuck', 'Planche complète']) expect(screen.getByText(name)).toBeInTheDocument()
     expect(screen.getByTestId('today-lsit')).toHaveTextContent('–')
@@ -34,8 +37,19 @@ describe('Home', () => {
     expect(await screen.findByText("Dernière : 2 × 20, aujourd'hui")).toBeInTheDocument()
     expect(screen.getByTestId('today-pushup')).toHaveTextContent('40')
     expect(screen.getByTestId('today-pullup')).toHaveTextContent('0')
-    expect(screen.getByText('Dernière : 1 × 6, hier')).toBeInTheDocument()
     expect(screen.getByText('Prêt hors ligne')).toBeInTheDocument()
+  })
+
+  it('gives the big bib to the last activity done, without listing it twice', async () => {
+    await db.sets.bulkAdd([
+      { sessionId: 'a', exercise: 'pushup', date: day(5), reps: 20, rejected: 0, durationMs: 1, avgDepth: 80 },
+      { sessionId: 'b', exercise: 'pullup', date: day(5, 10), reps: 6, rejected: 0, durationMs: 1, avgDepth: 60 },
+    ])
+    renderWithProviders(<Home offlineReady onNavigate={() => {}} now={NOW} />)
+    expect(await screen.findByText('Dernière : 1 × 6, hier')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Démarrer : Tractions' })).toHaveClass('hero')
+    expect(screen.getByRole('button', { name: 'Démarrer : Pompes' })).not.toHaveClass('hero')
+    expect(screen.getAllByRole('button', { name: /^Démarrer : / })).toHaveLength(11)
   })
 
   it('starts a workout when an exercise is tapped', async () => {
@@ -81,7 +95,9 @@ describe('Home', () => {
     expect(await screen.findByText("Meilleur : 18 s, aujourd'hui")).toBeInTheDocument()
     expect(screen.getByTestId('today-lsit')).toHaveTextContent('18 s')
     expect(screen.getByTestId('today-handstand')).toHaveTextContent('–')
-    expect(screen.getByText('Meilleur : 1:05, hier')).toBeInTheDocument()
+    // The big bib shows the hold; the four counted exercises stay below.
+    expect(screen.getByRole('button', { name: 'Démarrer : L-sit' })).toHaveClass('hero')
+    expect(within(screen.getByTestId('hold-cards')).getAllByRole('button')).toHaveLength(6)
   })
 
   it('starts a hold from its card', async () => {

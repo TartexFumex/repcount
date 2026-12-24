@@ -177,4 +177,47 @@ test.describe('RepCount', () => {
     await page.getByRole('button', { name: /Séance/ }).click()
     await expect(page.getByTestId('today-pushup')).toHaveText('42')
   })
+
+  test('bundles its fonts and keeps them offline', async ({ page, context }) => {
+    await presetSettings(page, {})
+    await page.goto('./')
+    await waitForServiceWorker(page)
+    await context.setOffline(true)
+    await page.reload()
+    await expect(page.getByRole('heading', { name: "Aujourd'hui" })).toBeVisible()
+    const loaded = () =>
+      page.evaluate(async () => {
+        await document.fonts.ready
+        return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replaceAll('"', ''))
+      })
+    await expect.poll(loaded).toEqual(expect.arrayContaining(['Barlow', 'Big Shoulders Display']))
+    await context.setOffline(false)
+  })
+
+  // The phone may stand upright, be small, or lie on its side for push-ups.
+  for (const [name, width, height] of [
+    ['Galaxy A56', 412, 892],
+    ['small phone', 360, 640],
+    ['landscape', 892, 412],
+  ] as const) {
+    test(`shows the whole count and the buttons during a set: ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await presetSettings(page, { countdown: 0 })
+      for (const [activity, counter] of [
+        ['pushup', 'rep-count'],
+        ['advtuckplanche', 'hold-time'],
+      ]) {
+        await page.goto(`./#/session/${activity}`)
+        const start = page.getByRole('button', { name: /Démarrer quand même|Je suis en place/ })
+        await expect(start).toBeEnabled({ timeout: 60_000 })
+        await expect(start).toBeInViewport({ ratio: 1 })
+        await start.click()
+        await expect(page.getByTestId(counter)).toBeInViewport({ ratio: 1 })
+        await expect(page.getByRole('button', { name: 'Terminer la série' })).toBeInViewport({ ratio: 1 })
+        // Enough of the camera must stay visible above (or beside) the bib.
+        const stage = await page.locator('.stage').boundingBox()
+        expect(stage!.height).toBeGreaterThan(120)
+      }
+    })
+  }
 })

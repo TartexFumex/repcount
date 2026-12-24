@@ -31,8 +31,8 @@ export default defineConfig({
         scope: '.',
         display: 'standalone',
         orientation: 'any',
-        background_color: '#0f1317',
-        theme_color: '#0f1317',
+        background_color: '#ffd21f',
+        theme_color: '#ffd21f',
         categories: ['health', 'fitness', 'sports'],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -43,7 +43,7 @@ export default defineConfig({
       workbox: {
         // Precache the app shell, the MediaPipe WASM runtime and the "lite"
         // pose model, so the very first visit makes the app work offline.
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,wasm}', 'models/pose_landmarker_lite.task'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest,wasm}', 'models/pose_landmarker_lite.task'],
         // The WASM runtime is about 15 MB: raise Workbox's 2 MB default.
         maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
         navigateFallback: 'index.html',

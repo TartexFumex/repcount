@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../lib/db'
@@ -13,6 +13,9 @@ beforeEach(async () => {
 })
 afterEach(() => vi.restoreAllMocks())
 
+/** Text of each line of the records sheet. */
+const recordLines = () => within(screen.getByTestId('records')).getAllByRole('listitem').map((li) => li.textContent)
+
 async function seed() {
   await db.sets.bulkAdd([
     { sessionId: 'a', exercise: 'pushup', date: day(6), reps: 20, rejected: 0, durationMs: 1, avgDepth: 80 },
@@ -25,7 +28,7 @@ describe('History', () => {
   it('shows an empty state', async () => {
     renderWithProviders(<History now={NOW} />)
     expect(await screen.findByText(/Aucune séance/)).toBeInTheDocument()
-    expect(screen.getByText('Cette semaine · 0 rep')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Cette semaine · 0 rep' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Exporter (JSON)' })).toBeDisabled()
   })
 
@@ -33,8 +36,9 @@ describe('History', () => {
     await seed()
     renderWithProviders(<History now={NOW} />)
     expect(await screen.findByText('20 + 18')).toBeInTheDocument()
-    expect(screen.getByText('Cette semaine · 63 reps')).toBeInTheDocument()
-    expect(screen.getByText('Record Pompes : 20 d’affilée')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Cette semaine · 63 reps' })).toBeInTheDocument()
+    expect(screen.getByTestId('week-total')).toHaveTextContent('63')
+    expect(recordLines()).toEqual(['Pompesd’affilée20', 'Abdosd’affilée25'])
     expect(screen.getByText('1 × 25')).toBeInTheDocument()
   })
 
@@ -46,10 +50,9 @@ describe('History', () => {
     ])
     renderWithProviders(<History now={NOW} />)
     expect(await screen.findByText('12 s + 1:05')).toBeInTheDocument()
-    expect(screen.getByText('Record L-sit : 1:05')).toBeInTheDocument()
-    expect(screen.getByText('Record Pompes : 10 d’affilée')).toBeInTheDocument()
+    expect(recordLines()).toEqual(['Pompesd’affilée10', 'L-sit1:05'])
     // Holds are not reps: the week total only counts the push-ups.
-    expect(screen.getByText('Cette semaine · 10 reps')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Cette semaine · 10 reps' })).toBeInTheDocument()
   })
 
   it('shows a separate record for each planche stage', async () => {
@@ -58,9 +61,16 @@ describe('History', () => {
       { sessionId: 'p', exercise: 'advtuckplanche', date: day(6), reps: 1, rejected: 0, durationMs: 1, avgDepth: null, holdMs: 7_000 },
     ])
     renderWithProviders(<History now={NOW} />)
-    expect(await screen.findByText('Record Planche tuck : 21 s')).toBeInTheDocument()
-    expect(screen.getByText('Record Planche advanced tuck : 7 s')).toBeInTheDocument()
-    expect(screen.queryByText(/Record Planche complète/)).not.toBeInTheDocument()
+    await screen.findByTestId('records')
+    expect(recordLines()).toEqual(['Planche tuck21 s', 'Planche advanced tuck7 s'])
+  })
+
+  it('groups the workouts by day, most recent first', async () => {
+    await seed()
+    renderWithProviders(<History now={NOW} />)
+    await screen.findByText('20 + 18')
+    const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(titles).toEqual(['Tes records', "aujourd'hui", 'jeudi 3 déc.'])
   })
 
   it('deletes a workout', async () => {

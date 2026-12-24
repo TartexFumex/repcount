@@ -9,7 +9,9 @@
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { CloseIcon, SwitchCameraIcon } from '../components/Icons'
+import { Bib } from '../components/Bib'
 import { SetSummary } from '../components/SetSummary'
+import { Tally } from '../components/Tally'
 import { useCamera } from '../hooks/useCamera'
 import { useFrameLoop, type FrameHandler } from '../hooks/useFrameLoop'
 import { usePoseDetector } from '../hooks/usePoseDetector'
@@ -239,27 +241,36 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
     : ''
   const missing = hud.framing.missing.map((p) => t(`part.${p}`)).join(', ')
 
+  // The title band of the bib replaces the camera bar's title once the set runs.
+  const framing = session.phase === 'setup' || session.phase === 'countdown'
+
   return (
     <div className="session">
-      <header className="session-bar">
-        <button type="button" className="icon-btn" aria-label={t('common.back')} onClick={onExit}>
-          <CloseIcon />
-        </button>
-        <div className="session-title">
-          <b>{t(`exercise.${exercise}`)}</b>
-          <span>
-            {t('session.setNumber', { n: session.setNumber })} · {t(definition.view === 'side' ? 'view.side' : 'view.front')}
-          </span>
-        </div>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label={t('session.switchCamera')}
-          onClick={() => setFacing((f) => (f === 'user' ? 'environment' : 'user'))}
-        >
-          <SwitchCameraIcon />
-        </button>
-      </header>
+      {session.phase !== 'summary' && (
+        <header className="session-bar">
+          <button type="button" className="icon-btn" aria-label={t('common.back')} onClick={onExit}>
+            <CloseIcon />
+          </button>
+          {framing && (
+            <div className="session-title">
+              <b>{t(`exercise.${exercise}`)}</b>
+              <span>
+                {t('session.setNumber', { n: session.setNumber })} · {t(definition.view === 'side' ? 'view.side' : 'view.front')}
+              </span>
+            </div>
+          )}
+          {session.phase !== 'rest' && (
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={t('session.switchCamera')}
+              onClick={() => setFacing((f) => (f === 'user' ? 'environment' : 'user'))}
+            >
+              <SwitchCameraIcon />
+            </button>
+          )}
+        </header>
+      )}
 
       <div className="stage">
         <video ref={camera.videoRef} className={mirror} playsInline muted />
@@ -288,18 +299,7 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
           </div>
         )}
 
-        {counting && (
-          <>
-            <div className="big-count" aria-live="polite" data-testid="rep-count">
-              {hud.reps}
-            </div>
-            <div className="hud">
-              <b>{hud.phase === 'rest' ? t('session.phase.rest') : t('session.phase.down')}</b>
-              <span>{valueLabel}</span>
-              <span>{t('session.fps', { fps: hud.fps })}</span>
-            </div>
-          </>
-        )}
+        {counting && <p className="fps">{t('session.fps', { fps: hud.fps })}</p>}
         {session.phase === 'active' && hud.endsIn !== null && (
           <p className="ending" role="status">
             {t('session.autoFinish', { n: hud.endsIn })}
@@ -365,14 +365,20 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
         </footer>
       )}
       {counting && (
-        <footer className="session-panel">
-          <div className="row-between small">
-            <span>{t('session.target', { n: settings.target })}</span>
-            <span>{t('session.setNumber', { n: session.setNumber })}</span>
-          </div>
-          <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={settings.target} aria-valuenow={hud.reps}>
-            <i style={{ width: `${Math.min(100, (hud.reps / settings.target) * 100)}%` }} />
-          </div>
+        <footer className="session-panel counting">
+          <Bib title={t('summary.title', { n: session.setNumber, exercise: t(`exercise.${exercise}`) })}>
+            <div className="big-count" data-len={String(hud.reps).length} aria-live="polite" data-testid="rep-count">
+              {hud.reps}
+            </div>
+            <Tally value={hud.reps} target={settings.target} />
+            <div className="row-between">
+              <span className="signal">
+                <b>{hud.phase === 'rest' ? t('session.phase.rest') : t('session.phase.down')}</b>
+                <span>{valueLabel}</span>
+              </span>
+              <span>{t('session.target', { n: settings.target })}</span>
+            </div>
+          </Bib>
           <div className="row2">
             {session.phase === 'active' ? (
               <button type="button" className="btn ghost" onClick={() => dispatch({ type: 'pause', now: performance.now() })}>

@@ -53,6 +53,14 @@ export function CloseIcon() {
   )
 }
 
+export function TrashIcon() {
+  return (
+    <svg {...common}>
+      <path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5" />
+    </svg>
+  )
+}
+
 export function SwitchCameraIcon() {
   return (
     <svg {...common}>

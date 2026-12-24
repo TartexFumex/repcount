@@ -100,6 +100,32 @@ export function groupWorkouts(sets: readonly SetRecord[]): WorkoutGroup[] {
   return [...groups.values()].toSorted((a, b) => b.date - a.date)
 }
 
+/** Workout groups of one calendar day. */
+export interface DayGroup {
+  /** Local midnight of the day. */
+  day: number
+  groups: WorkoutGroup[]
+}
+
+/** Splits workout groups by day, keeping their order (most recent first). */
+export function groupByDay(groups: readonly WorkoutGroup[]): DayGroup[] {
+  const days: DayGroup[] = []
+  for (const g of groups) {
+    const day = startOfDay(g.date)
+    const current = days.at(-1)
+    if (current?.day === day) current.groups.push(g)
+    else days.push({ day, groups: [g] })
+  }
+  return days
+}
+
+/** Activity of the most recent set, or null when nothing was done yet. */
+export function lastActivity(sets: readonly SetRecord[]): ActivityId | null {
+  let last: SetRecord | null = null
+  for (const s of sets) if (!last || s.date >= last.date) last = s
+  return last?.exercise ?? null
+}
+
 /** Most recent workout group of an exercise, or null. */
 export function lastWorkout(sets: readonly SetRecord[], exercise: ActivityId): WorkoutGroup | null {
   return groupWorkouts(sets.filter((s) => s.exercise === exercise))[0] ?? null

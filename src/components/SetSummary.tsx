@@ -1,5 +1,6 @@
 /** End-of-set summary: reps, duration, pace, depth and rejected attempts. */
 import { useI18n } from '../i18n'
+import { Bib } from './Bib'
 import { displayAngle, EXERCISES, type ExerciseId } from '../lib/exercises'
 import { formatDuration, type SetStats } from '../lib/setStats'
 
@@ -29,34 +30,34 @@ export function SetSummary({ exercise, setNumber, stats, target, restSeconds, on
 
   return (
     <section className="summary" aria-labelledby="summary-title">
-      <p className="muted" id="summary-title">
-        {t('summary.title', { n: setNumber, exercise: t(`exercise.${exercise}`) })}
-      </p>
-      <p className="summary-count" data-testid="summary-reps">
-        {stats.reps}
-      </p>
-      <p className="muted">
-        {stats.reps >= target ? t('summary.targetReached') : t('summary.targetMissed', { n: target })}
-      </p>
-      <dl className="stats">
-        <div>
-          <dt>{t('summary.duration')}</dt>
-          <dd>{formatDuration(stats.durationMs)}</dd>
-        </div>
-        <div>
-          <dt>{t('summary.perRep')}</dt>
-          <dd>{Number.isFinite(stats.avgRepMs) ? `${num(stats.avgRepMs / 1000)} s` : '–'}</dd>
-        </div>
-        <div>
-          <dt>{t(`summary.depth.${signal}`)}</dt>
-          <dd>{Number.isFinite(stats.avgDepth) ? `${Math.round(displayAngle(exercise, stats.avgDepth))}°` : '–'}</dd>
-        </div>
-        <div>
-          <dt>{t('summary.rejected')}</dt>
-          <dd data-testid="summary-rejected">{stats.rejected}</dd>
-        </div>
-      </dl>
-      {details.length > 0 && <p className="muted small">{t('summary.rejectedDetail', { details: details.join(', ') })}</p>}
+      <Bib title={t('summary.title', { n: setNumber, exercise: t(`exercise.${exercise}`) })} titleId="summary-title">
+        <p className="summary-count" data-len={String(stats.reps).length} data-testid="summary-reps">
+          {stats.reps}
+        </p>
+        <p className="result">
+          {stats.reps >= target ? <span className="stamp">{t('summary.targetReached')}</span> : t('summary.targetMissed', { n: target })}
+        </p>
+        <div className="tear" aria-hidden="true" />
+        <dl className="stats">
+          <div>
+            <dt>{t('summary.duration')}</dt>
+            <dd>{formatDuration(stats.durationMs)}</dd>
+          </div>
+          <div>
+            <dt>{t('summary.perRep')}</dt>
+            <dd>{Number.isFinite(stats.avgRepMs) ? `${num(stats.avgRepMs / 1000)} s` : '–'}</dd>
+          </div>
+          <div>
+            <dt>{t(`summary.depth.${signal}`)}</dt>
+            <dd>{Number.isFinite(stats.avgDepth) ? `${Math.round(displayAngle(exercise, stats.avgDepth))}°` : '–'}</dd>
+          </div>
+          <div>
+            <dt>{t('summary.rejected')}</dt>
+            <dd data-testid="summary-rejected">{stats.rejected}</dd>
+          </div>
+        </dl>
+        {details.length > 0 && <p className="muted small">{t('summary.rejectedDetail', { details: details.join(', ') })}</p>}
+      </Bib>
       <div className="actions">
         {restSeconds > 0 ? (
           <button type="button" className="btn" onClick={onRest}>

@@ -3,7 +3,9 @@ import type { SetRecord } from './db'
 import {
   addDays,
   formatSets,
+  groupByDay,
   groupWorkouts,
+  lastActivity,
   lastWorkout,
   records,
   relativeDay,
@@ -152,5 +154,29 @@ describe('formatSets', () => {
     [[], '0'],
   ])('formats %j as "%s"', (reps, text) => {
     expect(formatSets(reps)).toBe(text)
+  })
+})
+
+describe('groupByDay', () => {
+  it('splits the workouts by calendar day and keeps the most recent first', () => {
+    const sets = [
+      set({ sessionId: 'a', date: at(3) }),
+      set({ sessionId: 'b', date: at(6, 8) }),
+      set({ sessionId: 'c', exercise: 'situp', date: at(6, 11) }),
+    ]
+    const days = groupByDay(groupWorkouts(sets))
+    expect(days.map((d) => d.day)).toEqual([startOfDay(at(6)), startOfDay(at(3))])
+    expect(days[0].groups.map((g) => g.sessionId)).toEqual(['c', 'b'])
+  })
+
+  it('is empty without any workout', () => {
+    expect(groupByDay([])).toEqual([])
+  })
+})
+
+describe('lastActivity', () => {
+  it('returns the activity of the most recent set, whatever the storage order', () => {
+    expect(lastActivity([])).toBeNull()
+    expect(lastActivity([set({ exercise: 'lsit', date: at(5) }), set({ exercise: 'pushup', date: at(4) })])).toBe('lsit')
   })
 })

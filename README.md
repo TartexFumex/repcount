@@ -178,4 +178,4 @@ history lives in the browser's IndexedDB on the phone and can be exported as JSO
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The bundled fonts, Barlow and Big Shoulders Display, are under the SIL Open Font License 1.1.
