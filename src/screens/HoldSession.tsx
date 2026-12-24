@@ -20,6 +20,7 @@ import { HoldEngine } from '../lib/holdEngine'
 import { HOLDS } from '../lib/holds/definitions'
 import type { Criterion, HoldId } from '../lib/holds/types'
 import type { HoldEvent } from '../lib/holdTimer'
+import { IdleWatch } from '../lib/idleWatch'
 import { loadPoseDetector } from '../lib/pose'
 import { activeDuration, initialSession, sessionReducer } from '../lib/sessionFlow'
 import { computeSetStats, formatDuration } from '../lib/setStats'
@@ -40,6 +41,8 @@ interface Hud {
   person: boolean
   fps: number
   lowLight: boolean
+  /** Seconds before the set ends by itself, null when that is not near. */
+  endsIn: number | null
 }
 
 const EMPTY_HUD: Hud = {
@@ -51,6 +54,7 @@ const EMPTY_HUD: Hud = {
   person: false,
   fps: 0,
   lowLight: false,
+  endsIn: null,
 }
 
 /** The voice announces the time held every ANNOUNCE_EVERY seconds. */
@@ -73,6 +77,7 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
   const [engine] = useState(() => new HoldEngine(hold, settings.strictness))
+  const [idleWatch] = useState(() => new IdleWatch())
   const [sessionId] = useState(newSessionId)
   const [session, dispatch] = useReducer(sessionReducer, settings.countdown, initialSession)
   const [hud, setHud] = useState<Hud>(EMPTY_HUD)
@@ -113,6 +118,7 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
   // ---- Frame loop --------------------------------------------------------------
   const lastHud = useRef(0)
   const wasHolding = useRef(false)
+  const autoFinish = useRef((_endedAt: number) => {})
   const onFrame = useCallback<FrameHandler>(
     (landmarks, now, aspect, frameStats) => {
       const timing = phaseRef.current === 'active'
@@ -130,6 +136,12 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
         }
       }
       if (result.event) feedback.current.end(result.event)
+      // The set ends by itself some time after the last hold, never during one.
+      if (holding) idleWatch.activity(now)
+      else if (result.event) idleWatch.activity(result.event.end)
+      const idle = idleWatch.check(now, timing && result.timer.holds > 0 ? settings.autoFinish : 0)
+      if (idle.warn && settings.beep) beep(550, 80)
+      if (idle.endedAt !== null) autoFinish.current(idle.endedAt)
       if (result.event || now - lastHud.current >= 100) {
         lastHud.current = now
         setHud({
@@ -141,10 +153,11 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
           person: result.personDetected,
           fps: frameStats.fps,
           lowLight: frameStats.lowLight,
+          endsIn: idle.secondsLeft,
         })
       }
     },
-    [engine, settings.holdTarget],
+    [engine, idleWatch, settings.holdTarget, settings.autoFinish, settings.beep],
   )
   useFrameLoop({ videoRef: camera.videoRef, canvasRef, ready: camera.status === 'ready', detector: pose.detector, onFrame })
 
@@ -164,19 +177,23 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
   const start = () => {
     unlockAudio()
     engine.reset()
+    idleWatch.reset()
     wasHolding.current = false
     dispatch({ type: 'ready', now: performance.now() })
   }
 
-  const finishSet = () => {
-    const now = performance.now()
+  /** Ends the set; `endedAt` is the end of the last hold when it ends by itself. */
+  const finishSet = (endedAt?: number) => {
+    // A tap and the automatic end may come together: save the set only once.
+    if (phaseRef.current !== 'active' && phaseRef.current !== 'paused') return
+    phaseRef.current = 'summary'
     engine.stop()
     const state = engine.state
     const result: HoldSetStats = {
       bestMs: state.bestMs,
       totalMs: state.totalMs,
       holds: state.holds,
-      durationMs: activeDuration(session, now),
+      durationMs: activeDuration(session, endedAt ?? performance.now()),
     }
     setStats(result)
     dispatch({ type: 'finish', stats: computeSetStats([], result.durationMs) })
@@ -194,10 +211,24 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
     }
   }
 
+  useEffect(() => {
+    autoFinish.current = (endedAt) => {
+      finishSet(endedAt)
+      if (settings.voice) speak(t('speech.setDone'), lang)
+    }
+  })
+
+  const resume = () => {
+    const now = performance.now()
+    idleWatch.resume(now)
+    dispatch({ type: 'resume', now })
+  }
+
   const nextSet = (withRest: boolean) => {
     engine.reset()
+    idleWatch.reset()
     wasHolding.current = false
-    setHud((h) => ({ ...h, holding: false, currentMs: 0, bestMs: 0 }))
+    setHud((h) => ({ ...h, holding: false, currentMs: 0, bestMs: 0, endsIn: null }))
     const now = performance.now()
     dispatch(withRest ? { type: 'rest', seconds: settings.rest, now } : { type: 'nextNow', now })
   }
@@ -271,6 +302,11 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
               <span>{t('session.fps', { fps: hud.fps })}</span>
             </div>
           </>
+        )}
+        {session.phase === 'active' && hud.endsIn !== null && (
+          <p className="ending" role="status">
+            {t('session.autoFinish', { n: hud.endsIn })}
+          </p>
         )}
         {session.phase === 'paused' && <div className="overlay center dim">{t('session.paused')}</div>}
         {session.phase === 'countdown' && (
@@ -351,11 +387,11 @@ export function HoldSession({ hold, onExit, loadDetector = loadPoseDetector }: P
                 {t('session.pause')}
               </button>
             ) : (
-              <button type="button" className="btn ghost" onClick={() => dispatch({ type: 'resume', now: performance.now() })}>
+              <button type="button" className="btn ghost" onClick={resume}>
                 {t('session.resume')}
               </button>
             )}
-            <button type="button" className="btn" onClick={finishSet}>
+            <button type="button" className="btn" onClick={() => finishSet()}>
               {t('session.finishSet')}
             </button>
           </div>

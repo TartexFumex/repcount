@@ -58,10 +58,12 @@ export class SetEngine {
    * @param landmarks landmarks of the first detected person, or null
    * @param t frame timestamp in milliseconds
    * @param aspect frame width / height
-   * @param counting false during setup/countdown: measure but do not count
+   * @param counting false during setup/countdown/pause: measure but do not count
    */
   process(landmarks: readonly Landmark[] | null, t: number, aspect: number, counting = true): FrameResult {
     const exercise = EXERCISES[this.exerciseId]
+    // A rep interrupted by a pause must not be completed by standing up.
+    if (!counting) this.counter.abortAttempt()
     if (!landmarks || landmarks.length === 0) {
       return this.result(false, { ok: false, missing: [] }, null, Number.NaN, null)
     }

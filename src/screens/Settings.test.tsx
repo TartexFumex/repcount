@@ -43,6 +43,14 @@ describe('Settings', () => {
     expect(loadSettings().holdTarget).toBe(5)
   })
 
+  it('sets or disables the automatic end of a set', () => {
+    renderWithProviders(<Settings />)
+    const input = screen.getByLabelText(/Fin automatique/)
+    expect(input).toHaveValue(10)
+    fireEvent.change(input, { target: { value: '0' } })
+    expect(loadSettings().autoFinish).toBe(0)
+  })
+
   it('changes the strictness and explains it', async () => {
     renderWithProviders(<Settings />, { lang: 'en' })
     await userEvent.click(screen.getByRole('radio', { name: 'Strict' }))

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cycle, seededRandom } from '../test/poses'
-import { DEFAULT_THRESHOLDS, RepCounter, type CounterSample, type RepEvent } from './repCounter'
+import { DEFAULT_THRESHOLDS, FORM_GRACE_MS, RepCounter, type CounterSample, type RepEvent } from './repCounter'
 
 /** Feeds [t, value] pairs and returns the finished attempts. */
 function run(counter: RepCounter, samples: Array<[number, number]>, extra: Partial<CounterSample> = {}): RepEvent[] {
@@ -73,16 +73,11 @@ describe('RepCounter', () => {
     expect(run(c, cycle(3, { high: 170, low: 140 }))).toHaveLength(0)
   })
 
-  it('rejects a repetition when the posture fails on any frame', () => {
+  it('rejects a repetition when the posture fails at the bottom of the movement', () => {
     const c = new RepCounter()
-    const samples = cycle(1, { high: 170, low: 80 })
-    let events: RepEvent[] = []
-    samples.forEach(([t, value], i) => {
-      const e = c.update({ t, value, formOk: i !== Math.floor(samples.length / 2) })
-      if (e) events = [...events, e]
-    })
+    for (const [t, value] of cycle(1, { high: 170, low: 80 })) c.update({ t, value, formOk: value > 100 })
     expect(c.reps).toBe(0)
-    expect(events[0]).toMatchObject({ counted: false, reason: 'form' })
+    expect(c.events[0]).toMatchObject({ counted: false, reason: 'form' })
   })
 
   it('forgets a posture problem once the repetition is over', () => {
@@ -95,6 +90,37 @@ describe('RepCounter', () => {
       cycle(1, { high: 170, low: 80 }).map(([t, v]) => [t + offset, v]),
     )
     expect(c.reps).toBe(1)
+  })
+
+  it('ignores isolated bad-posture frames', () => {
+    const c = new RepCounter()
+    // One misread frame out of 10, in the middle of every movement.
+    cycle(10, { high: 170, low: 80 }).forEach(([t, value], i) => c.update({ t, value, formOk: i % 10 !== 0 }))
+    expect(c.reps).toBe(10)
+  })
+
+  it('rejects bad posture only once it has lasted FORM_GRACE_MS in a row', () => {
+    /** One rep whose posture is bad from 800 ms, for `badMs`. */
+    const repWithBadForm = (badMs: number) => {
+      const c = new RepCounter()
+      for (let t = 0; t <= 2200; t += 20) {
+        const value = 125 + 45 * Math.cos((2 * Math.PI * Math.min(t, 2000)) / 2000)
+        c.update({ t, value, formOk: t < 800 || t > 800 + badMs })
+      }
+      return c.events[0]
+    }
+    expect(repWithBadForm(FORM_GRACE_MS - 20)).toMatchObject({ counted: true })
+    expect(repWithBadForm(FORM_GRACE_MS)).toMatchObject({ counted: false, reason: 'form' })
+  })
+
+  it('can abort the attempt in progress without counting or rejecting it', () => {
+    const c = new RepCounter()
+    c.update({ t: 0, value: 170 })
+    c.update({ t: 500, value: 80 })
+    c.abortAttempt()
+    expect(c.currentPhase).toBe('rest')
+    c.update({ t: 1500, value: 170 })
+    expect(c.events).toHaveLength(0)
   })
 
   it('rejects repetitions that are faster than minRepMs', () => {

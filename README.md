@@ -11,7 +11,8 @@ your reps (or times your holds), and everything works offline once the app is in
 - 🇫🇷 / 🇬🇧 French and English interface (follows the phone language, can be changed in the settings)
 - Video never leaves the phone and is never recorded
 - Installable Progressive Web App, works in airplane mode
-- Spoken count, beeps and vibration, so you never have to look at the screen
+- Spoken count, beeps and vibration, so you never have to look at the screen; the voice also says why a rep is rejected
+- A set ends by itself when you stop, so you do not have to reach for the phone
 - Invites you to install it: native install dialog on Android/Chrome, step-by-step hint on iPhone
 
 ## How it works
@@ -39,7 +40,12 @@ camera ──▶ MediaPipe Pose Landmarker ──▶ joint angle ──▶ One E
 4. **Counting.** A rep counts only when the signal goes **below** a "peak" threshold and comes **back above** a "rest"
    threshold. The dead zone between both thresholds makes double counts impossible. Shallow reps, bad posture and
    reps that are too fast are reported as rejected, with the reason, on the summary screen.
+   Bad posture must last 0.2 s in a row to reject a rep, so a misplaced joint on a frame or two is ignored.
    Thresholds depend on the "Range of motion required" setting (easy / normal / strict).
+
+5. **End of the set.** `IdleWatch` (`src/lib/idleWatch.ts`) ends a set 10 s after the last counted rep or hold (setting,
+   0 = never), with a beep on each of the last 3 seconds. The set is then saved as it was at that last rep: its duration
+   and rejected attempts do not include standing up and walking to the phone.
 
 ### Street workout holds (timed)
 
@@ -58,6 +64,7 @@ clock runs only while all of them are met, and the list is shown live so you kno
 
 The `HoldTimer` (`src/lib/holdTimer.ts`) starts a hold after 0.5 s in position (so passing through the position does
 not count), backdates it to the first frame, tolerates detection losses up to 0.4 s and discards holds under 1 s.
+Pausing, or leaving the app for more than a second, ends the hold in progress: that time is never counted.
 A set stores the number of holds and the best one; the target hold time (30 s by default) is a setting.
 Angle tolerances scale with the same easy / normal / strict setting.
 The three planche stages are separate activities, so each one keeps its own history and record; holding a harder
@@ -96,6 +103,7 @@ src/
     install.ts         When to show the "install the app" invitation
     repCounter.ts      Hysteresis state machine
     setEngine.ts       Exercise + filter + counter, called on every frame
+    idleWatch.ts       Ends a set by itself after some inactivity
     sessionFlow.ts     Reducer of the workout screen (setup → countdown → set → summary → rest)
     oneEuroFilter.ts   Signal smoothing
     pose.ts            MediaPipe loader (GPU with CPU fallback, cached per model)

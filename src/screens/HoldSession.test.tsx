@@ -151,6 +151,43 @@ describe('HoldSession', () => {
     expect(screen.getByText(/Meilleur maintien 0 s/)).toBeInTheDocument()
   }, 10_000)
 
+  it('ends the set by itself after the last hold, but never during a hold', async () => {
+    let inPosition = true
+    const detector: PoseDetector = {
+      delegate: 'GPU',
+      detect: () => (inPosition ? lsitPose() : null),
+      close: () => {},
+    }
+    renderWithProviders(<HoldSession hold="lsit" onExit={() => {}} loadDetector={async () => detector} />, {
+      settings: { ...quiet, countdown: 0, autoFinish: 1 },
+    })
+    await userEvent.click(await screen.findByRole('button', { name: /Je suis en place/ }))
+    await waitFor(() => expect(Number(screen.getByTestId('hold-time').textContent)).toBeGreaterThanOrEqual(2), {
+      timeout: 5000,
+    })
+    inPosition = false
+    expect(await screen.findByTestId('summary-holds', undefined, { timeout: 5000 })).toHaveTextContent('1')
+    await waitFor(async () => expect(await db.sets.count()).toBe(1))
+    const [saved] = await db.sets.toArray()
+    expect(saved.durationMs - saved.holdMs!).toBeLessThan(500)
+  }, 15_000)
+
+  it('does not add the pause to the hold', async () => {
+    renderWithProviders(<HoldSession hold="lsit" onExit={() => {}} loadDetector={async () => staticDetector(lsitPose())} />, {
+      settings: { ...quiet, countdown: 0 },
+    })
+    await userEvent.click(await screen.findByRole('button', { name: /Je suis en place/ }))
+    await waitFor(() => expect(Number(screen.getByTestId('hold-time').textContent)).toBeGreaterThanOrEqual(1.2), {
+      timeout: 4000,
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Pause' }))
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+    await userEvent.click(screen.getByRole('button', { name: 'Reprendre' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Terminer la série' }))
+    await waitFor(async () => expect(await db.sets.count()).toBe(1))
+    expect((await db.sets.toArray())[0].holdMs).toBeLessThan(2500)
+  }, 15_000)
+
   it('pauses and resumes', async () => {
     renderWithProviders(<HoldSession hold="planche" onExit={() => {}} loadDetector={async () => staticDetector(null)} />, {
       settings: { ...quiet, countdown: 0 },

@@ -62,6 +62,40 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** Records what the voice says. */
+function stubSpeech(): string[] {
+  const spoken: string[] = []
+  vi.stubGlobal('SpeechSynthesisUtterance', class {
+    text: string
+    lang = ''
+    rate = 1
+    constructor(text: string) {
+      this.text = text
+    }
+  })
+  vi.stubGlobal('speechSynthesis', { cancel: vi.fn(), speak: (u: { text: string }) => spoken.push(u.text) })
+  return spoken
+}
+
+/** Fake detector: `reps` push-ups once started, then a shallow attempt, then `after`. */
+function stoppingDetector(reps: number, after: Landmark[] | null = pushupPose(170)) {
+  const period = 700
+  let start = Number.POSITIVE_INFINITY
+  const detector: PoseDetector = {
+    delegate: 'CPU',
+    detect: () => {
+      const t = performance.now() - start
+      if (t < 0) return pushupPose(170)
+      const rep = Math.floor(t / period)
+      if (rep > reps) return after
+      const low = rep === reps ? 120 : 80
+      return pushupPose(low + (170 - low) * (0.5 + 0.5 * Math.cos(((t % period) / period) * 2 * Math.PI)))
+    },
+    close: () => {},
+  }
+  return { detector, go: () => (start = performance.now()) }
+}
+
 const quiet = { voice: false, beep: false, vibrate: false, keepAwake: false }
 
 describe('Session', () => {
@@ -127,6 +161,77 @@ describe('Session', () => {
     expect(screen.getByTestId('rep-count')).toHaveTextContent('0')
     expect(screen.getAllByText(/Série 2/).length).toBeGreaterThan(0)
   }, 15_000)
+
+  it('ends the set by itself, saves it once, without what follows the last rep', async () => {
+    const spoken = stubSpeech()
+    const { detector, go } = stoppingDetector(2, null)
+    renderWithProviders(<Session exercise="pushup" onExit={() => {}} loadDetector={async () => detector} />, {
+      settings: { ...quiet, voice: true, countdown: 0, autoFinish: 2 },
+    })
+    await userEvent.click(await screen.findByRole('button', { name: /Je suis en place/ }))
+    go()
+    expect(await screen.findByText(/Fin de la série dans \d s/, undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByTestId('summary-reps', undefined, { timeout: 5000 })).toHaveTextContent('2')
+    expect(screen.getByTestId('summary-rejected')).toHaveTextContent('0')
+    expect(spoken).toContain('Série terminée')
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    const saved = await db.sets.toArray()
+    expect(saved).toHaveLength(1)
+    // Two reps of 0.7 s: the 2 s of waiting are not part of the set.
+    expect(saved[0]).toMatchObject({ reps: 2, rejected: 0 })
+    expect(saved[0].durationMs).toBeLessThan(2000)
+  }, 15_000)
+
+  it.each([
+    ['disabled', { autoFinish: 0 }, 1],
+    ['no rep was counted yet', { autoFinish: 1 }, 0],
+  ])('does not end the set by itself when %s', async (_name, settings, reps) => {
+    const { detector, go } = stoppingDetector(reps)
+    renderWithProviders(<Session exercise="pushup" onExit={() => {}} loadDetector={async () => detector} />, {
+      settings: { ...quiet, countdown: 0, ...settings },
+    })
+    await userEvent.click(await screen.findByRole('button', { name: /Je suis en place/ }))
+    go()
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+    expect(screen.getByTestId('rep-count')).toHaveTextContent(String(reps))
+    expect(screen.queryByTestId('summary-reps')).not.toBeInTheDocument()
+  }, 15_000)
+
+  it('does not end the set during a pause', async () => {
+    const { detector, go } = stoppingDetector(1)
+    renderWithProviders(<Session exercise="pushup" onExit={() => {}} loadDetector={async () => detector} />, {
+      settings: { ...quiet, countdown: 0, autoFinish: 2 },
+    })
+    await userEvent.click(await screen.findByRole('button', { name: /Je suis en place/ }))
+    go()
+    await waitFor(() => expect(screen.getByTestId('rep-count')).toHaveTextContent('1'), { timeout: 5000 })
+    await userEvent.click(screen.getByRole('button', { name: 'Pause' }))
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+    expect(screen.getByText('En pause')).toBeInTheDocument()
+    // The clock restarts from zero after the pause, then ends the set.
+    await userEvent.click(screen.getByRole('button', { name: 'Reprendre' }))
+    expect(screen.queryByTestId('summary-reps')).not.toBeInTheDocument()
+    expect(await screen.findByTestId('summary-reps', undefined, { timeout: 5000 })).toHaveTextContent('1')
+  }, 15_000)
+
+  it.each([
+    ['too shallow', (low: number) => pushupPose(Math.max(low, 120)), 'Plus bas'],
+    ['sagging', (low: number) => pushupPose(low, 125), 'Gaine le corps'],
+  ])('says why a rep is rejected: %s', async (_name, pose, message) => {
+    const spoken = stubSpeech()
+    const start = performance.now()
+    const detector: PoseDetector = {
+      delegate: 'CPU',
+      detect: () => pose(125 + 45 * Math.cos(((performance.now() - start) / 800) * 2 * Math.PI)),
+      close: () => {},
+    }
+    renderWithProviders(<Session exercise="pushup" onExit={() => {}} loadDetector={async () => detector} />, {
+      settings: { ...quiet, voice: true, countdown: 0 },
+    })
+    await userEvent.click(await screen.findByRole('button', { name: /Je suis en place/ }))
+    await waitFor(() => expect(spoken).toContain(message), { timeout: 5000 })
+    expect(screen.getByTestId('rep-count')).toHaveTextContent('0')
+  }, 10_000)
 
   it('does not save an empty set', async () => {
     renderWithProviders(

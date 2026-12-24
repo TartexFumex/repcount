@@ -119,6 +119,23 @@ describe('HoldTimer', () => {
     expect(timer.events).toEqual([])
   })
 
+  it('ends the hold when no frame arrives for a while (app in the background)', () => {
+    const timer = new HoldTimer()
+    feed(timer, 0, 3000, true)
+    const event = timer.update(63_000, true)
+    expect(event?.durationMs).toBeLessThanOrEqual(3000)
+    expect(event?.durationMs).toBeGreaterThan(2900)
+    expect(timer.state).toMatchObject({ holding: false, holds: 1 })
+    feed(timer, 63_033, 65_000, true)
+    expect(timer.state.currentMs).toBe(2000)
+  })
+
+  it('still times holds at 2 frames per second', () => {
+    const timer = new HoldTimer()
+    for (let t = 0; t <= 5000; t += 500) timer.update(t, true)
+    expect(timer.state.currentMs).toBe(5000)
+  })
+
   it('custom options are respected', () => {
     const timer = new HoldTimer({ confirmMs: 0, graceMs: 0, minHoldMs: 0 })
     timer.update(0, true)

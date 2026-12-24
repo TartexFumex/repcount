@@ -18,6 +18,7 @@ import { useI18n } from '../i18n'
 import { addSet } from '../lib/db'
 import { displayAngle, EXERCISES, type ExerciseId, type FramingCheck } from '../lib/exercises'
 import { beep, keepScreenOn, speak, unlockAudio, vibrate } from '../lib/feedback'
+import { IdleWatch } from '../lib/idleWatch'
 import { loadPoseDetector } from '../lib/pose'
 import type { CounterPhase, RepEvent } from '../lib/repCounter'
 import { activeDuration, initialSession, sessionReducer } from '../lib/sessionFlow'
@@ -40,6 +41,8 @@ interface Hud {
   person: boolean
   fps: number
   lowLight: boolean
+  /** Seconds before the set ends by itself, null when that is not near. */
+  endsIn: number | null
 }
 
 const EMPTY_HUD: Hud = {
@@ -50,6 +53,7 @@ const EMPTY_HUD: Hud = {
   person: false,
   fps: 0,
   lowLight: false,
+  endsIn: null,
 }
 
 /** Unique id grouping the sets of this workout in the history. */
@@ -70,6 +74,7 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
   const [engine] = useState(() => new SetEngine(exercise, settings.strictness))
+  const [idleWatch] = useState(() => new IdleWatch())
   const [sessionId] = useState(newSessionId)
   const [session, dispatch] = useReducer(sessionReducer, settings.countdown, initialSession)
   const [hud, setHud] = useState<Hud>(EMPTY_HUD)
@@ -89,6 +94,9 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
       if (!event.counted) {
         if (settings.beep) beep(330, 220)
         if (settings.vibrate) vibrate([30, 60, 30])
+        if (settings.voice && event.reason) {
+          speak(t(event.reason === 'depth' ? `speech.reject.${exercise}` : `speech.reject.${event.reason}`), lang)
+        }
         return
       }
       if (settings.beep) beep(880, 120)
@@ -98,7 +106,7 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
         speak(reached ? `${event.count}. ${t('speech.target')}` : String(event.count), lang)
       }
     },
-    [settings.beep, settings.vibrate, settings.voice, settings.target, t, lang],
+    [settings.beep, settings.vibrate, settings.voice, settings.target, exercise, t, lang],
   )
   const onEventRef = useRef(onEvent)
   useEffect(() => {
@@ -108,11 +116,16 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
   // ---- Frame loop: detect, measure, count, draw -----------------------------
   // The HUD state is only refreshed ~10 times per second to keep React light.
   const lastHud = useRef(0)
+  const autoFinish = useRef((_endedAt: number) => {})
   const onFrame = useCallback<FrameHandler>(
     (landmarks, now, aspect, stats) => {
       const counting = phaseRef.current === 'active'
       const result = engine.process(landmarks, now, aspect, counting)
       if (result.event) onEventRef.current(result.event)
+      if (result.event?.counted) idleWatch.activity(now)
+      const idle = idleWatch.check(now, counting ? settings.autoFinish : 0)
+      if (idle.warn && settings.beep) beep(550, 80)
+      if (idle.endedAt !== null) autoFinish.current(idle.endedAt)
       if (result.event || now - lastHud.current >= 100) {
         lastHud.current = now
         setHud({
@@ -123,10 +136,11 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
           person: result.personDetected,
           fps: stats.fps,
           lowLight: stats.lowLight,
+          endsIn: idle.secondsLeft,
         })
       }
     },
-    [engine],
+    [engine, idleWatch, settings.autoFinish, settings.beep],
   )
   useFrameLoop({
     videoRef: camera.videoRef,
@@ -167,12 +181,20 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
   const start = () => {
     unlockAudio() // Audio must be enabled from a tap.
     engine.reset()
+    idleWatch.reset()
     dispatch({ type: 'ready', now: performance.now() })
   }
 
-  const finishSet = () => {
-    const now = performance.now()
-    const stats = computeSetStats(engine.events, activeDuration(session, now))
+  /**
+   * Ends the set. When it ends by itself, `endedAt` is the time of the last
+   * counted rep: what came after (standing up, walking) is not part of it.
+   */
+  const finishSet = (endedAt?: number) => {
+    // A tap and the automatic end may come together: save the set only once.
+    if (phaseRef.current !== 'active' && phaseRef.current !== 'paused') return
+    phaseRef.current = 'summary'
+    const events = endedAt === undefined ? engine.events : engine.events.filter((e) => e.t <= endedAt)
+    const stats = computeSetStats(events, activeDuration(session, endedAt ?? performance.now()))
     dispatch({ type: 'finish', stats })
     if (stats.reps > 0 || stats.rejected > 0) {
       void addSet({
@@ -187,9 +209,23 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
     }
   }
 
+  useEffect(() => {
+    autoFinish.current = (endedAt) => {
+      finishSet(endedAt)
+      if (settings.voice) speak(t('speech.setDone'), lang)
+    }
+  })
+
+  const resume = () => {
+    const now = performance.now()
+    idleWatch.resume(now)
+    dispatch({ type: 'resume', now })
+  }
+
   const nextSet = (withRest: boolean) => {
     engine.reset()
-    setHud((h) => ({ ...h, reps: 0 }))
+    idleWatch.reset()
+    setHud((h) => ({ ...h, reps: 0, endsIn: null }))
     const now = performance.now()
     dispatch(withRest ? { type: 'rest', seconds: settings.rest, now } : { type: 'nextNow', now })
   }
@@ -263,6 +299,11 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
               <span>{t('session.fps', { fps: hud.fps })}</span>
             </div>
           </>
+        )}
+        {session.phase === 'active' && hud.endsIn !== null && (
+          <p className="ending" role="status">
+            {t('session.autoFinish', { n: hud.endsIn })}
+          </p>
         )}
         {session.phase === 'paused' && <div className="overlay center dim">{t('session.paused')}</div>}
         {session.phase === 'countdown' && (
@@ -338,11 +379,11 @@ export function Session({ exercise, onExit, loadDetector = loadPoseDetector }: P
                 {t('session.pause')}
               </button>
             ) : (
-              <button type="button" className="btn ghost" onClick={() => dispatch({ type: 'resume', now: performance.now() })}>
+              <button type="button" className="btn ghost" onClick={resume}>
                 {t('session.resume')}
               </button>
             )}
-            <button type="button" className="btn" onClick={finishSet}>
+            <button type="button" className="btn" onClick={() => finishSet()}>
               {t('session.finishSet')}
             </button>
           </div>

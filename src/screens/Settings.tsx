@@ -30,7 +30,7 @@ export function Settings() {
   const toggle = (key: 'voice' | 'beep' | 'vibrate' | 'keepAwake') => (
     <Toggle id={`set-${key}`} checked={settings[key]} onChange={(v) => update({ [key]: v })} />
   )
-  const number = (key: 'target' | 'holdTarget' | 'countdown' | 'rest', step = 1) => (
+  const number = (key: 'target' | 'holdTarget' | 'countdown' | 'rest' | 'autoFinish', step = 1) => (
     <input
       id={`set-${key}`}
       type="number"
@@ -128,6 +128,9 @@ export function Settings() {
       </Row>
       <Row id="set-rest" label={t('settings.rest')}>
         {number('rest', 15)}
+      </Row>
+      <Row id="set-autoFinish" label={t('settings.autoFinish')}>
+        {number('autoFinish')}
       </Row>
 
       <p className="muted small">{t('settings.offline')}</p>

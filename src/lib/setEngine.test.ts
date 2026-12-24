@@ -114,6 +114,15 @@ describe('SetEngine on synthetic videos', () => {
     expect(r.smoothedValue).toBeGreaterThan(100)
   })
 
+  it('does not complete after a pause a rep started before it', () => {
+    const engine = new SetEngine('pushup')
+    for (let t = 0; t <= 300; t += 33) engine.process(pushupPose(170), t, ASPECT)
+    for (let t = 330; t <= 1000; t += 33) engine.process(pushupPose(80), t, ASPECT)
+    engine.process(null, 1033, ASPECT, false) // paused, even with nobody in the frame
+    for (let t = 5000; t <= 6000; t += 33) engine.process(pushupPose(170), t, ASPECT)
+    expect(engine.events).toHaveLength(0)
+  })
+
   it('applies a stricter level on the fly', () => {
     const engine = new SetEngine('pushup', 'easy')
     const range = { high: 170, low: 95 }

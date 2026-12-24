@@ -60,6 +60,7 @@ export const fr: Messages = {
   'session.resume': 'Reprendre',
   'session.finishSet': 'Terminer la série',
   'session.paused': 'En pause',
+  'session.autoFinish': 'Fin de la série dans {n} s',
   'session.phase.rest': 'Haut',
   'session.phase.down': 'Bas',
   'session.signal.elbow': 'coude {deg}°',
@@ -174,6 +175,7 @@ export const fr: Messages = {
   'settings.camera.environment': 'Arrière',
   'settings.countdown': 'Compte à rebours avant une série',
   'settings.rest': 'Repos entre les séries',
+  'settings.autoFinish': 'Fin automatique après une inactivité de (en s, 0 = jamais)',
   'settings.seconds': '{n} s',
   'settings.reset': 'Rétablir les réglages par défaut',
   'settings.offline': "L'appli et le modèle IA sont enregistrés sur le téléphone : tout fonctionne en mode avion.",
@@ -190,6 +192,13 @@ export const fr: Messages = {
 
   'speech.go': "C'est parti",
   'speech.target': 'Objectif atteint',
+  'speech.setDone': 'Série terminée',
+  'speech.reject.pushup': 'Plus bas',
+  'speech.reject.situp': 'Monte plus',
+  'speech.reject.pullup': 'Plus haut',
+  'speech.reject.jumpingjack': 'Plus grand',
+  'speech.reject.form': 'Gaine le corps',
+  'speech.reject.tooFast': 'Moins vite',
 
   'speech.holdEnd': '{n} secondes',
   'guide.title': 'Guide de mise en place',
@@ -216,7 +225,7 @@ export const fr: Messages = {
   'guide.flow.1': "Choisis un exercice dans l'onglet Séance.",
   'guide.flow.2': 'Vérifie les coches vertes : corps détecté, articulations visibles, lumière suffisante.',
   'guide.flow.3': 'Touche « Je suis en place », mets-toi en position pendant le compte à rebours.',
-  'guide.flow.4': 'Chaque rep est comptée avec un bip et annoncée à voix haute. Touche « Terminer la série » à la fin.',
+  'guide.flow.4': 'Chaque rep est comptée avec un bip et annoncée à voix haute ; si une rep est refusée, la voix dit quoi corriger. La série se termine seule après 10 s sans rep comptée (durée modifiable dans les réglages), ou quand tu touches « Terminer la série ».',
   'guide.privacy.title': 'Confidentialité',
   'guide.privacy.body': "La vidéo ne quitte jamais le téléphone et n'est jamais enregistrée. Ton historique est stocké dans le navigateur de ce téléphone uniquement.",
 }
